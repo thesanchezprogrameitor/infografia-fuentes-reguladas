@@ -1,7 +1,8 @@
 /* Fuentes de alimentación reguladas
-   Una sola escena 3D fija detrás de la página. La señal es un tubo azul que recorre
-   los componentes modelados del diseño (transformador 120/15 V, puente 1N4001,
-   capacitor 3300 µF, LM317T con disipador y la carga) y cambia de forma en cada etapa.
+   Una escena 3D fija detrás de la página. La señal es un tubo azul que primero es la onda
+   de la red, luego recorre los componentes del diseño (transformador 120/15 V, puente
+   1N4001, capacitor 3300 µF, LM317T con disipador y la carga) y cambia de forma en cada
+   etapa, y al final alimenta un parlante, un chip y un medidor junto a una señal sin regular.
    La onda corre sola en el tiempo; el scroll mueve la cámara y transforma la geometría. */
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
@@ -29,14 +30,13 @@ function svgEl(tag, attrs, parent) {
 const mobile = () => innerWidth < 900;
 
 // ============================================================ Señal (unidades de escena)
-// Posiciones de los componentes sobre el eje x y forma de la onda en cada tramo.
 const XC = [0, 10, 20, 30, 40];
 const LAMBDA = 2.6, SPEED = 1.5;
 const A_PRI = 1.5, A_SEC = 0.95, DROP = 0.06, PEAK = A_SEC - DROP, RIP = 0.14, FLAT = 0.46;
 const BW = 1.25;
 const sstep = (x, b) => smooth(clamp((x - b + BW) / (2 * BW)));
 function wave(x, t) {
-  const tt = (t * SPEED - x) / LAMBDA;           // tiempo local de la onda en ese punto
+  const tt = (t * SPEED - x) / LAMBDA;
   const s = Math.sin(2 * Math.PI * tt);
   if (x < XC[0] - BW) return A_PRI * s;
   const rect = Math.max(0, A_SEC * Math.abs(s) - DROP);
@@ -60,6 +60,7 @@ function materials() {
     blue: new THREE.MeshPhysicalMaterial({ color: 0x1430ff, roughness: 0.3, clearcoat: 0.55, clearcoatRoughness: 0.18, envMapIntensity: 0.55 }),
     blueSoft: new THREE.MeshPhysicalMaterial({ color: 0x1a34ff, roughness: 0.42, clearcoat: 0.5, envMapIntensity: 0.6 }),
     white: new THREE.MeshPhysicalMaterial({ color: 0xf3f4fa, roughness: 0.34, clearcoat: 0.8, clearcoatRoughness: 0.18 }),
+    white2: new THREE.MeshPhysicalMaterial({ color: 0xf3f4fa, roughness: 0.4, clearcoat: 0.6, side: THREE.DoubleSide }),
     black: new THREE.MeshPhysicalMaterial({ color: 0x0e0f14, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.1 }),
     core: new THREE.MeshStandardMaterial({ color: 0x25272f, metalness: 0.75, roughness: 0.34 }),
     metal: new THREE.MeshStandardMaterial({ color: 0xcfd2dc, metalness: 1, roughness: 0.28 }),
@@ -69,17 +70,18 @@ function materials() {
 }
 const box = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
 const cyl = (r, h, m, seg = 40) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), m);
+const sph = (r, m) => new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), m);
 function shadowAll(g) { g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return g; }
 
 function makeTransformer(M) {
   const g = new THREE.Group();
   const d = 0.8;
-  [[0, 1.0, 2.9, 0.42], [0, -1.0, 2.9, 0.42]].forEach(([x, y, w, h]) => { const b = box(w, h, d, M.core); b.position.set(x, y, 0); g.add(b); });
+  [[0, 1.0], [0, -1.0]].forEach(([x, y]) => { const b = box(2.9, 0.42, d, M.core); b.position.set(x, y, 0); g.add(b); });
   [-1.25, 1.25].forEach((x) => { const b = box(0.42, 1.6, d, M.core); b.position.set(x, 0, 0); g.add(b); });
-  const c = box(0.7, 1.6, d, M.core); g.add(c);
+  g.add(box(0.7, 1.6, d, M.core));
   const tor = (r, tube, m) => { const t = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 16, 64), m); t.rotation.x = Math.PI / 2; return t; };
-  for (let i = 0; i < 6; i++) { const t = tor(0.66, 0.062, M.white); t.position.y = 0.13 + i * 0.112; g.add(t); }   // primario: más vueltas
-  for (let i = 0; i < 3; i++) { const t = tor(0.68, 0.1, M.blue); t.position.y = -0.14 - i * 0.21; g.add(t); }       // secundario: menos vueltas
+  for (let i = 0; i < 6; i++) { const t = tor(0.66, 0.062, M.white); t.position.y = 0.13 + i * 0.112; g.add(t); }
+  for (let i = 0; i < 3; i++) { const t = tor(0.68, 0.1, M.blue); t.position.y = -0.14 - i * 0.21; g.add(t); }
   return shadowAll(g);
 }
 function makeDiode(M, bandMat) {
@@ -89,30 +91,38 @@ function makeDiode(M, bandMat) {
   [-1, 1].forEach((s) => { const l = cyl(0.026, 0.5, M.metal, 10); l.rotation.z = Math.PI / 2; l.position.x = s * 0.56; g.add(l); });
   return g;
 }
+// Puente: + arriba, − abajo, la alterna entra por los lados. Ánodo → cátodo en el sentido de la corriente.
 function makeBridge(M) {
   const g = new THREE.Group();
   const R = 1.15, T = [0, R], Rn = [R, 0], B = [0, -R], L = [-R, 0];
-  const mk = () => new THREE.MeshPhysicalMaterial({ color: 0xe9ebf4, roughness: 0.3, clearcoat: 1, emissive: 0x2a46ff, emissiveIntensity: 0 });
   const bands = [];
   const place = (a, b) => {
-    const m = mk(); bands.push(m);
+    const m = new THREE.MeshPhysicalMaterial({ color: 0xe9ebf4, roughness: 0.3, clearcoat: 1, emissive: 0x2a46ff, emissiveIntensity: 0 });
+    bands.push(m);
     const d = makeDiode(M, m);
     d.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0);
     d.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]);
     g.add(d);
   };
-  place(T, Rn); place(L, B);   // semiciclo positivo
-  place(B, Rn); place(L, T);   // semiciclo negativo
-  [T, Rn, B, L].forEach((p) => { const s = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), M.metal); s.position.set(p[0], p[1], 0); g.add(s); });
+  place(L, T); place(B, Rn);   // semiciclo positivo (lado izquierdo positivo): D1 y D4
+  place(Rn, T); place(B, L);   // semiciclo negativo: D2 y D3
+  [T, Rn, B, L].forEach((p) => { const s = sph(0.08, M.metal); s.position.set(p[0], p[1], 0); g.add(s); });
+  // bornes: alterna a los lados, continua arriba y abajo
+  const lead = (x1, y1, x2, y2) => { const len = Math.hypot(x2 - x1, y2 - y1); const c = cyl(0.03, len, M.metal, 10); c.position.set((x1 + x2) / 2, (y1 + y2) / 2, 0); c.rotation.z = Math.atan2(y2 - y1, x2 - x1) - Math.PI / 2; g.add(c); };
+  lead(-R, 0, -R - 0.6, 0); lead(R, 0, R + 0.6, 0); lead(0, R, 0, R + 0.5); lead(0, -R, 0, -R - 0.5);
   shadowAll(g);
-  return { g, a: [bands[0], bands[1]], b: [bands[2], bands[3]] };
+  // partículas de corriente
+  const dotMat = new THREE.MeshBasicMaterial({ color: 0x3b55ff });
+  const dots = [];
+  for (let i = 0; i < 6; i++) { const d = sph(0.055, dotMat); d.position.z = 0.24; d.visible = false; g.add(d); dots.push(d); }
+  return { g, a: [bands[0], bands[1]], b: [bands[2], bands[3]], pA: [[L, T], [B, Rn]], pB: [[Rn, T], [B, L]], dots };
 }
 function makeCapacitor(M, sleeve) {
   const g = new THREE.Group();
-  const body = cyl(0.68, 1.9, sleeve || M.blueSoft, 56); g.add(body);
+  g.add(cyl(0.68, 1.9, sleeve || M.blueSoft, 56));
   const top = cyl(0.64, 0.05, M.metal, 56); top.position.y = 0.975; g.add(top);
   [0, Math.PI / 2].forEach((r) => { const k = box(0.9, 0.02, 0.05, M.dark); k.position.y = 1.0; k.rotation.y = r; g.add(k); });
-  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.685, 0.685, 1.7, 56, 1, true, -0.35, 0.7), M.white); g.add(stripe);
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.685, 0.685, 1.7, 56, 1, true, -0.35, 0.7), M.white));
   const base = cyl(0.62, 0.08, M.dark, 56); base.position.y = -0.98; g.add(base);
   [-0.25, 0.25].forEach((x) => { const l = cyl(0.03, 0.7, M.metal, 10); l.position.set(x, -1.35, 0); g.add(l); });
   shadowAll(g);
@@ -132,10 +142,10 @@ function makeRegulator(M) {
   shadowAll(g);
   return { g, heatMat };
 }
-function glowTexture() {
+function glowTexture(rgb = '60,85,255') {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(120,140,255,1)'); gr.addColorStop(0.35, 'rgba(60,85,255,.45)'); gr.addColorStop(1, 'rgba(26,47,251,0)');
+  gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.35, `rgba(${rgb},.42)`); gr.addColorStop(1, `rgba(${rgb},0)`);
   x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -143,16 +153,56 @@ function makeLoad(M) {
   const g = new THREE.Group();
   const lampMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.15, emissive: 0x8fa0ff, emissiveIntensity: 1.4, clearcoat: 1 });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(0.5, 40, 24, 0, Math.PI * 2, 0, Math.PI / 2), lampMat); dome.position.y = 0.35; g.add(dome);
-  const body = cyl(0.5, 0.7, lampMat, 40); g.add(body);
+  g.add(cyl(0.5, 0.7, lampMat, 40));
   const rim = cyl(0.58, 0.12, M.white, 40); rim.position.y = -0.38; g.add(rim);
   [-0.18, 0.18].forEach((x) => { const l = cyl(0.03, 1.0, M.metal, 10); l.position.set(x, -0.95, 0); g.add(l); });
   shadowAll(g);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.9 }));
   halo.scale.set(3.6, 3.6, 1); halo.position.y = 0.2; g.add(halo);
-  return { g, lampMat, halo };
+  return { g, halo };
+}
+// Importancia: un parlante, un chip y un medidor
+function makeSpeaker(M) {
+  const g = new THREE.Group();
+  g.add(box(1.5, 1.7, 0.7, M.black));
+  const cone = new THREE.Group();
+  const c = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.17, 0.26, 48, 1, true), M.white2); c.rotation.x = Math.PI / 2; cone.add(c);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), M.white); cap.rotation.x = Math.PI / 2; cap.position.z = -0.12; cone.add(cap);
+  cone.position.set(0, -0.12, 0.48); g.add(cone);
+  const sur = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.05, 12, 48), M.dark); sur.position.set(0, -0.12, 0.36); g.add(sur);
+  const tw = cyl(0.14, 0.06, M.metal, 24); tw.rotation.x = Math.PI / 2; tw.position.set(0, 0.6, 0.36); g.add(tw);
+  shadowAll(g);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xff5a1f, transparent: true, opacity: 0, depthWrite: false });
+  const rings = [0, 1, 2].map(() => { const r = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.025, 8, 64), ringMat.clone()); r.position.set(0, -0.12, 0.62); g.add(r); return r; });
+  return { g, cone, rings };
+}
+function makeChip(M) {
+  const g = new THREE.Group();
+  g.add(box(1.3, 1.3, 0.28, M.black));
+  for (let i = 0; i < 5; i++) [-1, 1].forEach((s) => { const p = box(0.24, 0.08, 0.06, M.metal); p.position.set(s * 0.77, -0.5 + i * 0.25, -0.06); g.add(p); });
+  const mark = cyl(0.08, 0.02, M.dark, 20); mark.rotation.x = Math.PI / 2; mark.position.set(-0.42, 0.42, 0.15); g.add(mark);
+  shadowAll(g);
+  const ledMat = new THREE.MeshBasicMaterial({ color: 0x3b55ff });
+  const led = sph(0.13, ledMat); led.position.set(0.36, 0.36, 0.16); g.add(led);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.8 }));
+  halo.scale.set(1.2, 1.2, 1); halo.position.copy(led.position); g.add(halo);
+  return { g, led, ledMat, halo };
+}
+function makeMeter(M) {
+  const g = new THREE.Group();
+  g.add(box(1.3, 1.75, 0.36, M.white));
+  const face = box(1.04, 0.72, 0.04, M.dark); face.position.set(0, 0.36, 0.19); g.add(face);
+  const scaleMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.014, 8, 48, Math.PI * 0.62), scaleMat);
+  arc.rotation.z = Math.PI * 0.19; arc.position.set(0, 0.12, 0.215); g.add(arc);
+  const pivot = new THREE.Group(); pivot.position.set(0, 0.12, 0.225); g.add(pivot);
+  const needle = box(0.024, 0.42, 0.02, new THREE.MeshBasicMaterial({ color: 0x3b55ff })); needle.position.y = 0.21; pivot.add(needle);
+  const knob = cyl(0.2, 0.12, M.dark, 32); knob.rotation.x = Math.PI / 2; knob.position.set(0, -0.45, 0.2); g.add(knob);
+  shadowAll(g);
+  return { g, pivot, needle };
 }
 
-// ============================================================ Tubo con vértices propios (se rehace cada cuadro)
+// ============================================================ Tubo con vértices propios
 class Tube {
   constructor(n, radial, radius, mat) {
     this.n = n; this.rad = radial; this.r = radius;
@@ -169,21 +219,26 @@ class Tube {
     geo.setIndex(idx);
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
-    this.mesh.castShadow = true;
-    this.caps = [0, 1].map(() => { const s = new THREE.Mesh(new THREE.SphereGeometry(radius, 20, 14), mat); s.castShadow = true; return s; });
+    this.caps = [0, 1].map(() => new THREE.Mesh(new THREE.SphereGeometry(radius, 20, 14), mat));
     this.cos = new Float32Array(radial); this.sin = new Float32Array(radial);
     for (let j = 0; j < radial; j++) { const a = j / radial * Math.PI * 2; this.cos[j] = Math.cos(a); this.sin[j] = Math.sin(a); }
+    this.drawn = n;
   }
   add(scene) { scene.add(this.mesh, ...this.caps); }
   set visible(v) { this.mesh.visible = v; this.caps.forEach((c) => (c.visible = v)); }
+  draw(f) {
+    const k = Math.max(0, Math.min(this.n, Math.round(this.n * f)));
+    this.drawn = k;
+    this.mesh.geometry.setDrawRange(0, Math.max(0, k - 1) * this.rad * 6);
+    this.visible = k > 1;
+  }
   build() {
-    const { n, rad, r, pts, cos, sin } = this;
+    const { rad, r, pts, cos, sin } = this, n = Math.max(2, this.drawn);
     const pos = this.mesh.geometry.attributes.position.array, nor = this.mesh.geometry.attributes.normal.array;
     for (let i = 0; i < n; i++) {
-      const i0 = Math.max(0, i - 1) * 3, i1 = Math.min(n - 1, i + 1) * 3;
+      const i0 = Math.max(0, i - 1) * 3, i1 = Math.min(this.n - 1, i + 1) * 3;
       let tx = pts[i1] - pts[i0], ty = pts[i1 + 1] - pts[i0 + 1], tz = pts[i1 + 2] - pts[i0 + 2];
       const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
-      // referencia: eje z salvo que la tangente sea casi paralela a él
       let ux = 0, uy = 0, uz = 1;
       if (Math.abs(tz) > 0.9) { ux = 0; uy = 1; uz = 0; }
       let nx = ty * uz - tz * uy, ny = tz * ux - tx * uz, nz = tx * uy - ty * ux;
@@ -199,8 +254,9 @@ class Tube {
     }
     this.mesh.geometry.attributes.position.needsUpdate = true;
     this.mesh.geometry.attributes.normal.needsUpdate = true;
+    const e = (n - 1) * 3;
     this.caps[0].position.set(pts[0], pts[1], pts[2]);
-    this.caps[1].position.set(pts[(n - 1) * 3], pts[(n - 1) * 3 + 1], pts[(n - 1) * 3 + 2]);
+    this.caps[1].position.set(pts[e], pts[e + 1], pts[e + 2]);
   }
 }
 
@@ -213,7 +269,6 @@ function mainScene() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -225,130 +280,200 @@ function mainScene() {
   const key = new THREE.DirectionalLight(0xffffff, 1.6);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 6;
+  key.shadow.radius = 8;
   key.shadow.bias = -0.0004;
   const sc = key.shadow.camera; sc.left = -9; sc.right = 9; sc.top = 9; sc.bottom = -9; sc.near = 1; sc.far = 40;
   scene.add(key, key.target);
   scene.add(new THREE.HemisphereLight(0xffffff, 0xd9dcf0, 0.5));
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 60), new THREE.ShadowMaterial({ opacity: 0.11 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 60), new THREE.ShadowMaterial({ opacity: 0.09 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(40, -2.05, 0); ground.receiveShadow = true;
   scene.add(ground);
 
   const M = materials();
   const tr = makeTransformer(M); tr.position.set(XC[0], 0, -0.1); tr.rotation.y = -0.32; scene.add(tr);
-  const br = makeBridge(M); br.g.position.set(XC[1], 0.35, -0.6); br.g.rotation.y = -0.28; scene.add(br.g);
+  const br = makeBridge(M); br.g.position.set(XC[1], 0.4, 0.9); scene.add(br.g);
   const cp = makeCapacitor(M); cp.g.position.set(XC[2], -0.1, -1.0); scene.add(cp.g);
   const rg = makeRegulator(M); rg.g.position.set(XC[3], 0.2, 0.05); rg.g.rotation.y = 0.75; scene.add(rg.g);
   const ld = makeLoad(M); ld.g.position.set(XC[4], 0.6, -0.2); scene.add(ld.g);
   const parts = [tr, br.g, cp.g, rg.g, ld.g].map((o) => [o, o.scale.x]);
 
+  // Importancia: misma fila de aparatos en la señal regulada y en la sin regular
+  const UN_Y = -2.6, DX = mobile() ? [71, 76, 81] : [67.5, 76, 84.5];
+  const devs = [FLAT, UN_Y].map((y, row) => {
+    const sp = makeSpeaker(M), ch = makeChip(M), mt = makeMeter(M);
+    [sp.g, ch.g, mt.g].forEach((o, i) => { o.position.set(DX[i], y + 0.05, -0.95); o.scale.setScalar(1.05); scene.add(o); });
+    return { sp, ch, mt, row };
+  });
+  const devParts = devs.flatMap((d) => [d.sp.g, d.ch.g, d.mt.g]);
+
   // Tubo de la señal: de x = -34 a x = 96
   const XA = -34, XB = 96, PER_UNIT = 15;
   const N = Math.round((XB - XA) * PER_UNIT);
   const sig = new Tube(N, 14, 0.11, M.blue); sig.add(scene);
-  // Curva de la portada: un lazo amplio que luego se desenrolla en la señal
-  const swoosh = new THREE.CatmullRomCurve3([
-    [-30, -9, -8], [-16, -5, -2], [-9, 2.5, 2], [-3, 5.2, 0], [4, 3.6, -3], [6.5, -1, -2], [2, -3.6, 1], [-3.2, -1.2, 3],
-    [-1, 2.6, 4], [6, 4.4, 1], [13, 2, -3], [20, -4, -6], [34, -8, -10],
-  ].map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5);
-  const swPts = new Float32Array(N * 3);
-  { const v = new THREE.Vector3(); for (let i = 0; i < N; i++) { swoosh.getPointAt(i / (N - 1), v); swPts[i * 3] = v.x; swPts[i * 3 + 1] = v.y; swPts[i * 3 + 2] = v.z; } }
-
-  // Señal sin regular (importancia): tubo negro bajo la regulada
+  // Señal sin regular
   const XU0 = 56, XU1 = 98, NU = Math.round((XU1 - XU0) * 14);
   const un = new Tube(NU, 12, 0.11, M.black); un.add(scene);
-  const UN_Y = -1.35;
   const CYC = 13;
   const EV = [{ a: 2.5, b: 6, s: 'La red baja' }, { a: 8, b: 11.8, s: 'La carga pide más corriente' }];
   const edge = (c, a, b) => smooth(clamp((c - a) / 0.6)) * (1 - smooth(clamp((c - b) / 0.6)));
+  function evState(x, t) {
+    const c = frac((t - (x - XU0) / 6) / CYC) * CYC;
+    return [edge(c, EV[0].a, EV[0].b), edge(c, EV[1].a, EV[1].b), c];
+  }
   function unreg(x, t) {
-    const tq = t - (x - XU0) / 6;
-    const c = frac(tq / CYC) * CYC;
-    const e1 = edge(c, EV[0].a, EV[0].b), e2 = edge(c, EV[1].a, EV[1].b);
-    const ripple = 0.1 * lerp(1, 2.6, e2) * (frac((t * SPEED - x) / LAMBDA * 2) - 0.5);
-    return UN_Y - 0.55 * e1 - 0.42 * e2 - ripple;
+    const [e1, e2] = evState(x, t);
+    const ripple = 0.12 * lerp(1, 2.6, e2) * (frac((t * SPEED - x) / LAMBDA * 2) - 0.5);
+    return UN_Y - 0.6 * e1 - 0.45 * e2 - ripple;
   }
   function eventAt(x, t) {
-    const c = frac((t - (x - XU0) / 6) / CYC) * CYC;
+    const c = evState(x, t)[2];
     const e = EV.find((v) => c > v.a + 0.3 && c < v.b + 0.3);
     return e ? e.s : '';
   }
 
-  // Cámara: claves
+  // Cámara
   const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
   function fitDist(halfW, halfH) {
     const vf = cam.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * cam.aspect);
     return Math.max(halfW / Math.tan(hf), halfH / Math.tan(vf));
   }
   function stageCam(k) {
-    if (k === 5) { const d = fitDist(27, 6); return { p: v3(18, d * 0.22, d), l: v3(18, -0.4, 0) }; }
+    if (k === 5) {
+      if (mobile()) { const d = fitDist(24, 5); return { p: v3(18, d * 0.25, d), l: v3(18, 1.6, 0) }; }
+      const d = fitDist(27, 6); return { p: v3(18, d * 0.2, d), l: v3(18, -1.2, 0) };
+    }
     const x = XC[k];
-    if (mobile()) { const d = fitDist(3.6, 4.2); return { p: v3(x - 1.2, 1.6, d), l: v3(x, -0.1, 0) }; }
-    const d = fitDist(5.2, 2.6);
-    return { p: v3(x - 3.0, 1.9, d), l: v3(x - 1.9, 0.25, 0) };
+    if (mobile()) { const d = fitDist(3.3, 5.2); return { p: v3(x - 0.5, 1.1, d), l: v3(x, -1.3, 0) }; }
+    const d = fitDist(7.6, 4.4);
+    return { p: v3(x - 0.9, 1.0, d), l: v3(x, -0.55, 0) };
   }
-  function heroCam() { const d = mobile() ? 30 : 22; return { p: v3(0, 0.4, d), l: v3(0, 0, 0) }; }
-  function impCam() { const d = fitDist(mobile() ? 8 : 12.5, 3.4); return { p: v3(76, 0.6, d), l: v3(76, -0.4, 0) }; }
+  function heroCam() { const d = mobile() ? 30 : 22; return { p: v3(0, 0.2, d), l: v3(0, 0, 0) }; }
+  function impCam() {
+    if (mobile()) { const d = fitDist(6.6, 5); return { p: v3(76, 0.4, d), l: v3(76, -1.6, 0) }; }
+    const d = fitDist(11.6, 4.0); return { p: v3(76, 0.8, d), l: v3(76, -1.2, 0) };
+  }
 
-  const st = { m: 0, S: 0, imp: 0, vis: true };
+  // Datos anclados (posición en el mundo y desplazamiento de la etiqueta en px)
+  const W = new THREE.Vector3();
+  const at = (o, x, y, z) => { o.updateMatrixWorld(true); return o.localToWorld(W.set(x, y, z)).toArray(); };
+  const CO = [
+    { s: 0, w: at(tr, 0, 0.5, 0.75), off: [-230, -62], k: 'Primario', v: '120 V rms, 60 Hz' },
+    { s: 0, w: at(tr, 0, -0.35, 0.8), off: [-230, 62], k: 'Secundario', v: '15 V rms' },
+    { s: 0, w: at(tr, 1.45, 1.2, 0.4), off: [170, -49], k: 'Relación', v: '8 : 1' },
+    { s: 0, w: [3.25, A_SEC, 0], off: [160, 28], k: 'Pico del secundario', v: '21.21 V' },
+    { s: 1, w: at(br.g, 0, 1.15, 0), off: [170, -56], k: 'Salida +, pico', v: '19.81 V' },
+    { s: 1, w: at(br.g, -0.58, 0.58, 0), off: [-230, -49], k: 'Puente', v: '4 × 1N4001' },
+    { s: 1, w: at(br.g, -0.58, -0.58, 0), off: [-230, 56], k: 'Caída', v: '2 × 0.7 V' },
+    { s: 1, w: at(br.g, 1.15, 0, 0), off: [170, 49], k: 'Frecuencia de salida', v: '120 Hz' },
+    { s: 2, w: at(cp.g, 0, 1.0, 0), off: [-230, -49], k: 'C1', v: '3300 µF' },
+    { s: 2, w: [22.7, PEAK, 0], off: [170, -56], k: 'Rizo', v: '252.53 mVpp' },
+    { s: 2, w: at(cp.g, 0.68, -0.2, 0), off: [170, 28], k: 'Promedio', v: '19.65 V' },
+    { s: 2, w: at(cp.g, -0.68, -0.4, 0), off: [-230, 49], k: 'Valle', v: '19.48 V' },
+    { s: 3, w: at(rg.g, 0, 0.6, -0.3), off: [-230, -56], k: 'Referencia', v: '1.25 V' },
+    { s: 3, w: at(rg.g, 0, -0.3, 0), off: [-230, 49], k: 'R1 y R2', v: '240 Ω, 5 kΩ' },
+    { s: 3, w: [33.2, FLAT, 0], off: [160, -56], k: 'Rizo de salida', v: '33 µV' },
+    { s: 3, w: at(rg.g, -0.86, -0.6, -1.0), off: [170, 56], k: 'Calor, peor caso', v: '1.84 W' },
+    { s: 4, w: at(ld.g, 0, 0.75, 0), off: [170, -56], k: 'Carga', v: '100 Ω' },
+    { s: 4, w: [37.3, FLAT, 0], off: [-220, -56], k: 'Salida', v: '10 V' },
+    { s: 4, w: at(ld.g, 0.18, -1.0, 0), off: [170, 42], k: 'Corriente', v: '100 mA' },
+    { s: 4, w: [36.4, FLAT, 0], off: [-220, 56], k: 'Error en Proteus', v: '≤ 0.24 %' },
+    { s: 'i', w: [DX[0] + 1.9, FLAT, 0], off: [0, -50], k: 'Regulada', v: '10 V fijos', left: true },
+    { s: 'i', w: [DX[0] + 1.9, UN_Y, 0.6], off: [0, -50], k: 'Sin regular', v: 'Sube y baja', left: true, ev: true },
+    { s: 'c', w: [DX[0], UN_Y - 1.2, 0], off: [0, 22], k: 'El rizo se oye como zumbido', v: 'Amplificador' },
+    { s: 'c', w: [DX[1], UN_Y - 1.2, 0], off: [0, 22], k: 'Las variaciones causan fallas', v: 'Circuitos digitales' },
+    { s: 'c', w: [DX[2], UN_Y - 1.2, 0], off: [0, 22], k: 'Las lecturas salen erróneas', v: 'Medición' },
+  ];
+
+  const st = { m: 0, S: 0, imp: 0, draw: 0 };
   const P = new THREE.Vector3(), L = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3();
-
   function resize() {
-    const w = innerWidth, h = innerHeight;
-    renderer.setSize(w, h, false);
-    cam.aspect = w / h; cam.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight, false);
+    cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
   }
   resize();
   addEventListener('resize', resize);
 
   function render(t) {
-    // --- forma del tubo: lazo → señal
     const m = st.m;
-    const pts = sig.pts;
-    for (let i = 0; i < N; i++) {
-      const s = i / (N - 1);
-      const x = XA + (XB - XA) * s;
-      const y = wave(x, t);
-      const mi = m >= 1 ? 1 : m <= 0 ? 0 : ease(clamp(m * 1.7 - (1 - s) * 0.7));
-      const k = i * 3;
-      if (mi >= 1) { pts[k] = x; pts[k + 1] = y; pts[k + 2] = 0; }
-      else {
-        // el lazo también respira para que la portada no quede quieta
-        const wob = 0.18 * Math.sin(t * 0.8 + s * 9);
-        const sx = swPts[k], sy = swPts[k + 1] + wob, sz = swPts[k + 2];
-        pts[k] = lerp(sx, x, mi); pts[k + 1] = lerp(sy, y, mi); pts[k + 2] = lerp(sz, 0, mi);
+    // --- tubo: onda de la red (frase) → señal por etapas
+    sig.draw(st.draw);
+    if (st.draw > 0.001) {
+      const pts = sig.pts;
+      const n = sig.drawn;
+      for (let i = 0; i < n; i++) {
+        const s = i / (N - 1);
+        const x = XA + (XB - XA) * s;
+        const mi = m >= 1 ? 1 : m <= 0 ? 0 : ease(clamp(m * 1.7 - (1 - s) * 0.7));
+        const k = i * 3;
+        const y = wave(x, t);
+        if (mi >= 1) { pts[k] = x; pts[k + 1] = y; pts[k + 2] = 0; }
+        else {
+          const sx = -27 + 54 * s, sy = 2.2 * Math.sin(2 * Math.PI * (s * 3.4) - t * 1.3) - 0.6, sz = -3;
+          pts[k] = lerp(sx, x, mi); pts[k + 1] = lerp(sy, y, mi); pts[k + 2] = lerp(sz, 0, mi);
+        }
       }
+      sig.build();
     }
-    sig.build();
 
-    // --- tubo sin regular
-    const showU = st.imp > 0.02;
-    un.visible = showU;
-    if (showU) {
-      const up = un.pts, grow = ease(clamp(st.imp * 1.4 - 0.2));
+    // --- señal sin regular y aparatos de importancia
+    const gU = ease(clamp(st.imp * 1.4 - 0.25));
+    un.visible = gU > 0.01;
+    if (gU > 0.01) {
+      const up = un.pts;
       for (let i = 0; i < NU; i++) {
-        const s = i / (NU - 1), x = XU0 + (XU1 - XU0) * s;
-        const k = i * 3, y = unreg(x, t);
-        up[k] = x; up[k + 1] = lerp(FLAT, y, grow); up[k + 2] = lerp(0, 0.6, grow);
+        const x = XU0 + (XU1 - XU0) * i / (NU - 1), k = i * 3;
+        up[k] = x; up[k + 1] = lerp(FLAT, unreg(x, t), gU); up[k + 2] = lerp(0, 0.6, gU);
       }
       un.build();
     }
+    const gD = ease(clamp(st.imp * 1.6 - 0.45));
+    devParts.forEach((o) => { o.scale.setScalar(Math.max(0.0001, 1.05 * gD)); o.visible = gD > 0.003; });
+    if (gD > 0.003) {
+      devs.forEach((d) => {
+        const bad = d.row === 1;
+        const [e1, e2] = bad ? evState(DX[0], t) : [0, 0];
+        // parlante: música tranquila contra zumbido de 120 Hz
+        d.sp.cone.position.z = 0.48 + (bad ? 0.03 * Math.sin(t * 52) * (1 + 1.6 * e2) + 0.03 * Math.sin(t * 3) : 0.035 * Math.sin(t * 3.1) * Math.sin(t * 0.7));
+        d.sp.rings.forEach((r, i) => {
+          if (!bad) { r.material.opacity = 0; return; }
+          const u = frac(t * 0.9 + i / 3);
+          r.scale.setScalar(1 + u * 1.6); r.position.z = 0.62 + u * 0.6;
+          r.material.opacity = (1 - u) * 0.8;
+        });
+        // chip: LED fijo contra parpadeo y errores
+        const [f1, f2] = bad ? evState(DX[1], t) : [0, 0];
+        const glitch = bad && (Math.sin(t * 17.3) * Math.sin(t * 5.1) > 0.35 - 0.6 * (f1 + f2));
+        d.ch.ledMat.color.setHex(glitch ? 0xff5a1f : 0x3b55ff);
+        d.ch.halo.material.opacity = glitch ? 0.25 : 0.8;
+        d.ch.g.position.x = DX[1] + (glitch ? 0.03 * Math.sin(t * 90) : 0);
+        // medidor: aguja quieta contra aguja que tiembla
+        const [h1, h2] = bad ? evState(DX[2], t) : [0, 0];
+        d.mt.pivot.rotation.z = bad ? 0.22 * Math.sin(t * 2.3) + 0.09 * Math.sin(t * 7.7) + 0.5 * h1 + 0.35 * h2 : 0;
+        d.mt.needle.material.color.setHex(bad ? 0xff5a1f : 0x3b55ff);
+      });
+    }
 
-    // --- detalles vivos de cada componente
+    // --- detalles vivos de la teoría
     const pos = sinAt(XC[1], t) >= 0;
-    br.a.forEach((mt) => (mt.emissiveIntensity = pos ? 2.4 : 0));
-    br.b.forEach((mt) => (mt.emissiveIntensity = pos ? 0 : 2.4));
+    br.a.forEach((mt) => (mt.emissiveIntensity = pos ? 2.6 : 0));
+    br.b.forEach((mt) => (mt.emissiveIntensity = pos ? 0 : 2.6));
+    const bridgeOn = Math.abs(st.S - 1) < 0.75 && m > 0.95 && st.imp < 0.3;
+    const paths = pos ? br.pA : br.pB;
+    br.dots.forEach((d, i) => {
+      d.visible = bridgeOn;
+      if (!bridgeOn) return;
+      const [a, b] = paths[i % 2], u = frac(t * 1.3 + Math.floor(i / 2) / 3);
+      d.position.set(lerp(a[0], b[0], u), lerp(a[1], b[1], u), 0.24);
+    });
     cp.ringMat.opacity = charging(XC[2] + 0.4, t) ? 1 : Math.max(0, cp.ringMat.opacity - 0.06);
-    const heat = clamp(1 - Math.abs(st.S - 3) * 0.9) * (st.m > 0.9 ? 1 : 0);
+    const heat = clamp(1 - Math.abs(st.S - 3) * 0.9) * (m > 0.9 ? 1 : 0);
     rg.heatMat.emissiveIntensity = heat * (0.16 + 0.08 * Math.sin(t * 2.4));
     ld.halo.material.opacity = 0.75 + 0.05 * Math.sin(t * 1.3);
-
-    // --- los componentes aparecen cuando el lazo se vuelve señal
     const gP = ease(clamp((m - 0.35) / 0.5));
     parts.forEach(([o, s0]) => { o.scale.setScalar(Math.max(0.0001, s0 * gP)); o.visible = gP > 0.002; });
 
-    // --- cámara: portada → etapa S → importancia
+    // --- cámara
     const H = heroCam();
     const S = st.S, k = Math.min(4, Math.floor(S)), e = ease(clamp(S - k));
     const c0 = stageCam(k), c1 = stageCam(k + 1);
@@ -356,25 +481,22 @@ function mainScene() {
     const me = ease(clamp(m));
     P.lerpVectors(H.p, A, me); L.lerpVectors(H.l, B, me);
     if (st.imp > 0) { const I = impCam(), ie = ease(st.imp); P.lerp(I.p, ie); L.lerp(I.l, ie); }
-    // leve vaivén para que la escena respire
     P.x += Math.sin(t * 0.35) * 0.15; P.y += Math.sin(t * 0.27) * 0.1;
     cam.position.copy(P); cam.lookAt(L);
     key.position.set(L.x + 4, 9, 6); key.target.position.copy(L);
-    const wide = clamp(S - 4) * me + st.imp;
-    const ext = lerp(9, 30, clamp(wide));
+    const ext = lerp(9, 30, clamp(clamp(S - 4) * me + st.imp));
     sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix();
     renderer.render(scene, cam);
   }
 
+  const V = new THREE.Vector3();
   return {
-    st, render,
-    project(x, y, z) { const v = new THREE.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; },
-    unregAt: (x, t) => unreg(x, t), eventAt,
-    UN_Y, FLAT,
+    st, render, CO, eventAt,
+    project(w) { V.fromArray(w).project(cam); return [(V.x + 1) / 2 * innerWidth, (1 - V.y) / 2 * innerHeight, V.z]; },
   };
 }
 
-// ============================================================ Portada: racimo de componentes en el marco oscuro
+// ============================================================ Portada: racimo de componentes
 function heroScene() {
   const canvas = $('#hero-gl'), frame = $('#hero-frame');
   if (!canvas || document.documentElement.classList.contains('no-gl')) return null;
@@ -395,9 +517,8 @@ function heroScene() {
 
   const M = materials();
   const blackSleeve = new THREE.MeshPhysicalMaterial({ color: 0x111218, roughness: 0.3, clearcoat: 1 });
-  const whiteSleeve = M.white;
   const makers = [
-    () => makeCapacitor(M, M.blue).g, () => makeCapacitor(M, blackSleeve).g, () => makeCapacitor(M, whiteSleeve).g,
+    () => makeCapacitor(M, M.blue).g, () => makeCapacitor(M, blackSleeve).g, () => makeCapacitor(M, M.white).g,
     () => makeRegulator(M).g, () => makeTransformer(M), () => makeBridge(M).g,
     () => { const g = new THREE.Group(); const d = makeDiode(M, M.white); d.scale.setScalar(2.2); g.add(d); return g; },
     () => makeLoad(M).g,
@@ -415,9 +536,9 @@ function heroScene() {
     const o = makers[i % makers.length]();
     o.position.set(...p);
     o.rotation.set(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28);
-    const s = 0.9 + rnd() * 0.5; o.scale.multiplyScalar(s);
+    o.scale.multiplyScalar(0.9 + rnd() * 0.5);
     cluster.add(o);
-    items.push({ o, base: o.position.clone(), sp: (rnd() - 0.5) * 0.5, ph: rnd() * 6.28, rx: (rnd() - 0.5) * 0.4, ry: (rnd() - 0.5) * 0.4 });
+    items.push({ o, base: o.position.clone(), ph: rnd() * 6.28, rx: (rnd() - 0.5) * 0.4, ry: (rnd() - 0.5) * 0.4 });
   });
   let mx = 0, my = 0, tx = 0, ty = 0;
   addEventListener('pointermove', (e) => { tx = e.clientX / innerWidth - 0.5; ty = e.clientY / innerHeight - 0.5; }, { passive: true });
@@ -431,7 +552,7 @@ function heroScene() {
   resize();
   if ('ResizeObserver' in window) new ResizeObserver(resize).observe(frame); else addEventListener('resize', resize);
   return {
-    render(t, dt, scrollOut) {
+    render(t, dt, out) {
       mx += (tx - mx) * 0.05; my += (ty - my) * 0.05;
       cluster.rotation.y = mx * 0.5 + t * 0.04;
       cluster.rotation.x = my * 0.3;
@@ -439,51 +560,101 @@ function heroScene() {
         it.o.rotation.x += it.rx * dt; it.o.rotation.y += it.ry * dt;
         it.o.position.y = it.base.y + Math.sin(t * 0.6 + it.ph) * 0.25;
       });
-      cam.position.y = -scrollOut * 2.5;
-      cam.lookAt(0, -scrollOut * 2.5, 0);
+      cam.position.y = -out * 2.5;
+      cam.lookAt(0, -out * 2.5, 0);
       renderer.render(scene, cam);
     },
   };
 }
 
-// ============================================================ Partes 2D: efectos, perilla y fuente de banco
+// ============================================================ Letras: separar y animar
+function splitChars(el) {
+  const walk = (node) => {
+    [...node.childNodes].forEach((c) => {
+      if (c.nodeType === 3) {
+        const frag = document.createDocumentFragment();
+        c.textContent.split(/(\s+)/).forEach((part) => {
+          if (!part) return;
+          if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(' ')); return; }
+          const w = document.createElement('span'); w.className = 'w';
+          [...part].forEach((ch) => { const s = document.createElement('span'); s.className = 'ch'; s.textContent = ch; w.appendChild(s); });
+          frag.appendChild(w);
+        });
+        c.replaceWith(frag);
+      } else if (c.nodeType === 1 && !c.classList.contains('w')) walk(c);
+    });
+  };
+  el.setAttribute('aria-label', el.textContent.replace(/\s+/g, ' ').trim());
+  walk(el);
+  [...el.children].forEach((c) => c.setAttribute('aria-hidden', 'true'));
+  return $$('.ch', el);
+}
+function splitWords(el) {
+  const words = el.innerHTML.split(/(\s+|&nbsp;)/);
+  el.innerHTML = words.map((w) => (!w || /^\s+$/.test(w) ? w : w === '&nbsp;' ? '&nbsp;' : `<span class="w">${w}</span>`)).join('');
+  return $$('.w', el);
+}
+function typeFx() {
+  const title = $('#title');
+  const tch = title ? splitChars(title) : [];
+  $$('[data-split]').forEach((h) => {
+    const chs = splitChars(h);
+    if (!HAS_GSAP || REDUCE) return;
+    G.set(chs, { yPercent: 105, rotateX: -85, opacity: 0, transformPerspective: 700 });
+    ST.create({ trigger: h, start: 'top 88%', once: true, onEnter: () => G.to(chs, { yPercent: 0, rotateX: 0, opacity: 1, duration: 1.1, ease: 'expo.out', stagger: 0.022 }) });
+  });
+  // el título de la portada se ensancha cerca del puntero
+  if (tch.length && !REDUCE && matchMedia('(hover: hover)').matches) {
+    let raf = 0, px = -1e4, py = -1e4;
+    const apply = () => {
+      raf = 0;
+      tch.forEach((c) => {
+        const r = c.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - px, r.top + r.height / 2 - py);
+        const f = smooth(clamp(1 - d / 260));
+        c.style.fontVariationSettings = `"wdth" ${(100 + 25 * f).toFixed(1)}, "wght" ${(650 + 250 * f).toFixed(0)}`;
+      });
+    };
+    $('#inicio').addEventListener('pointermove', (e) => { px = e.clientX; py = e.clientY; if (!raf) raf = requestAnimationFrame(apply); });
+    $('#inicio').addEventListener('pointerleave', () => { px = py = -1e4; if (!raf) raf = requestAnimationFrame(apply); });
+  }
+  // frases que se llenan palabra por palabra con el scroll
+  [['#statement', '#intro', 'top 70%', 'bottom 75%'], ['#imp-end', '.imp-a', 'top -20%', 'bottom bottom']].forEach(([sel, trig, start, end]) => {
+    const el = $(sel); if (!el) return;
+    const ws = splitWords(el);
+    if (!HAS_GSAP || REDUCE) { ws.forEach((w) => (w.style.opacity = 1)); return; }
+    G.to(ws, { opacity: 1, ease: 'none', stagger: 0.1, scrollTrigger: { trigger: trig, start, end, scrub: 0.6 } });
+  });
+  if (HAS_GSAP && !REDUCE) {
+    G.from('.st-figs > div', { y: 60, opacity: 0, duration: 1.2, ease: 'expo.out', stagger: 0.12, scrollTrigger: { trigger: '.st-figs', start: 'top 90%' } });
+  }
+  return tch;
+}
+
+// ============================================================ Partes 2D
 const R2 = (v) => (v - 1.25) / (1.25 / 240 + 50e-6); // Ω, incluye I_ADJ · R2
-function effects2d(loops) {
-  const amp = $('#fx-amp'), dig = $('#fx-dig'), mu = $('#m-u');
-  if (amp) {
-    const ref = svgEl('path', { class: 'p-ref' }, amp), bad = svgEl('path', { class: 'p-bad' }, amp);
-    loops.push({ el: amp, fn: (t) => {
-      let a = '', b = '';
-      for (let i = 0; i <= 120; i++) {
-        const x = i * 2, u = x / 240;
-        const m = 11 * Math.sin(2 * Math.PI * (u * 2.2 - t * 0.35)) * (0.6 + 0.4 * Math.sin(2 * Math.PI * u * 0.7));
-        const hum = 6 * Math.sin(2 * Math.PI * (u * 16 - t * 1.6));
-        a += (i ? 'L' : 'M') + x + ' ' + (32 + m).toFixed(1);
-        b += (i ? 'L' : 'M') + x + ' ' + (32 + m + hum).toFixed(1);
-      }
-      ref.setAttribute('d', a); bad.setAttribute('d', b);
-    } });
-  }
-  if (dig) {
-    const ref = svgEl('path', { class: 'p-ink' }, dig), bad = svgEl('path', { class: 'p-bad' }, dig);
-    loops.push({ el: dig, fn: (t) => {
-      const per = 40, off = (t * 30) % per, glitch = Math.floor(t / 1.6) % 6;
-      let d = '', g = '';
-      for (let k = -1; k < 7; k++) {
-        const x = k * per - off;
-        d += `M${x} 52V14H${x + per / 2}V52H${x + per}`;
-        if (k === glitch) g += `M${x + per / 2 + 6} 52V28H${x + per / 2 + 11}V52`;
-      }
-      ref.setAttribute('d', d); bad.setAttribute('d', g);
-    } });
-  }
-  if (mu) {
-    let acc = 0;
-    loops.push({ el: mu, fn: (t, dt) => {
-      acc += dt; if (acc < 0.22) return; acc = 0;
-      mu.textContent = (10 + 0.42 * Math.sin(t * 2.3) + 0.18 * Math.sin(t * 7.1)).toFixed(2) + ' V';
-    } });
-  }
+function parts2d(loops) {
+  const mark = $('#mark');
+  if (mark) loops.push({ el: null, fn: (t) => {
+    let d = '';
+    for (let i = 0; i <= 40; i++) {
+      const u = i / 40, x = 3 + u * 54, flat = smooth(clamp((u - 0.45) / 0.3));
+      const y = 12 - (1 - flat) * 8 * Math.sin(2 * Math.PI * (u * 2.2 - t * 0.6));
+      d += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+    }
+    mark.setAttribute('d', d);
+  } });
+  const endWave = $('#end-wave');
+  if (endWave) loops.push({ el: endWave.closest('svg'), fn: (t) => {
+    let d = '';
+    for (let i = 0; i <= 300; i++) {
+      const u = i / 300, x = u * 1200, ph = 2 * Math.PI * (u * 9 - t * 0.5), s = Math.sin(ph);
+      const y1 = 70 * s, y2 = Math.max(0, 70 * Math.abs(s)), y3 = Math.max(y2, 64 - 18 * frac(u * 18 - t)), y4 = 34;
+      const k1 = smooth(clamp((u - 0.22) / 0.06)), k2 = smooth(clamp((u - 0.44) / 0.06)), k3 = smooth(clamp((u - 0.66) / 0.06));
+      const y = lerp(lerp(lerp(y1, y2, k1), y3, k2), y4, k3);
+      d += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + (95 - y).toFixed(1);
+    }
+    endWave.setAttribute('d', d);
+  } });
   const svg = $('#dial');
   if (svg) {
     const cx = 160, cy = 112, r = 80, A0 = -135, A1 = 135;
@@ -527,21 +698,82 @@ function effects2d(loops) {
 
 // ============================================================ Orquestación
 const loops = [];
-function watch(l) {
+parts2d(loops);
+loops.forEach((l) => {
   l.vis = !l.el;
   if (l.el && 'IntersectionObserver' in window) new IntersectionObserver((e) => { l.vis = e[0].isIntersecting; }, { rootMargin: '60px' }).observe(l.el);
   else l.vis = true;
-}
-effects2d(loops);
-loops.forEach(watch);
+});
 
 const gl = mainScene();
 const hero = gl ? heroScene() : null;
 
-const theory = $('#teoria'), scene = $('#scene'), impA = $('.imp-a'), heroEl = $('#inicio');
-const sts = $$('#stages .st'), ros = $$('#reads .ro'), chips = $$('#chain li');
-const labR = $('#lab-r'), labU = $('#lab-u'), evEl = $('#ev'), labs = $('.tube-labels'), hint = $('#hint');
+const theory = $('#teoria'), scene = $('#scene'), impA = $('.imp-a'), heroEl = $('#inicio'), intro = $('#intro');
+const sts = $$('#stages .st'), chips = $$('#chain li'), bars = $('#bars'), hint = $('#hint');
 const NSTEP = 6;
+
+// capa de datos anclados
+const coLayer = $('#co'), coSvg = $('#co-svg');
+let cos = [];
+if (gl) {
+  const seen = {};
+  cos = gl.CO.map((c) => {
+    seen[c.s] = (seen[c.s] || 0) + 1;
+    c.rank = seen[c.s];
+    const el = document.createElement('div');
+    el.className = 'co' + (c.s === 'c' ? ' c' : '');
+    el.innerHTML = `<small>${c.k}</small><b>${c.v}${c.ev ? '<span class="ev"></span>' : ''}</b>`;
+    coLayer.appendChild(el);
+    const line = c.s === 'c' ? null : svgEl('line', {}, coSvg);
+    const ring = c.s === 'c' ? null : svgEl('circle', { class: 'r', r: 7 }, coSvg);
+    const dot = c.s === 'c' ? null : svgEl('circle', { class: 'd', r: 3.2 }, coSvg);
+    return { ...c, el, line, ring, dot, evEl: c.ev ? el.querySelector('.ev') : null, w0: -1 };
+  });
+}
+function placeCallouts(S, m, imp, t) {
+  const vw = innerWidth, vh = innerHeight, sc = mobile() ? 0.42 : 1;
+  const inTheory = clamp((m - 0.85) / 0.15) * (1 - clamp(imp * 3));
+  const hb = $('.t-head').getBoundingClientRect().bottom, sb = mobile() ? $('#stages').getBoundingClientRect().top : vh * 0.66;
+  const band = [hb + 34, Math.max(hb + 60, sb - 30)];
+  cos.forEach((c) => {
+    let w;
+    if (c.s === 'i' || c.s === 'c') w = clamp((imp - 0.82) / 0.18);
+    else w = mobile() && c.rank > 2 ? 0 : clamp(1 - Math.abs(S - c.s) * 2.6) * inTheory;
+    if (w < 0.01) {
+      if (c.w0 !== 0) { c.el.style.opacity = 0; if (c.line) { c.line.style.opacity = 0; c.ring.style.opacity = 0; c.dot.style.opacity = 0; } c.w0 = 0; }
+      return;
+    }
+    c.w0 = w;
+    const [sx, sy] = gl.project(c.w);
+    let ox = c.off[0] * sc, oy = c.off[1] * (mobile() ? 0.6 : 1);
+    const width = c.el.offsetWidth;
+    let lx = sx + ox, ly = sy + oy, tx;
+    if (mobile() && typeof c.s === 'number') {
+      // en celular cada dato va a una esquina fija de la zona libre
+      if (c.rank === 1) { lx = vw - 16; ly = band[0] + 6; tx = '-100%'; } else { lx = 16; ly = band[1] - 4; tx = '0'; }
+    } else if (c.s === 'c') tx = '-50%';
+    else if (c.left) { tx = '0'; lx = sx; }
+    else {
+      if (ox > 0 && lx + width > vw - 10) { ox = -Math.abs(ox); lx = sx + ox; }
+      if (ox < 0 && lx - width < 10) { ox = Math.abs(ox); lx = sx + ox; }
+      tx = ox < 0 ? '-100%' : '0';
+    }
+    if (c.s === 'c' || c.s === 'i') ly = clamp(ly, 70, vh - 30);
+    else if (!mobile()) ly = clamp(ly, band[0], band[1]);
+    c.el.style.opacity = w.toFixed(3);
+    c.el.style.transform = `translate(${lx.toFixed(1)}px, ${ly.toFixed(1)}px) translate(${tx}, -50%)`;
+    if (c.line) {
+      const ex = c.left ? sx : lx, ey = c.left ? ly + 18 : ly;
+      c.line.setAttribute('x1', sx.toFixed(1)); c.line.setAttribute('y1', sy.toFixed(1));
+      c.line.setAttribute('x2', ex.toFixed(1)); c.line.setAttribute('y2', ey.toFixed(1));
+      c.dot.setAttribute('cx', sx.toFixed(1)); c.dot.setAttribute('cy', sy.toFixed(1));
+      c.ring.setAttribute('cx', sx.toFixed(1)); c.ring.setAttribute('cy', sy.toFixed(1));
+      c.ring.setAttribute('r', (6 + 3 * Math.sin(t * 3)).toFixed(2));
+      c.line.style.opacity = (w * 0.7).toFixed(3); c.dot.style.opacity = w.toFixed(3); c.ring.style.opacity = (w * 0.6).toFixed(3);
+    }
+    if (c.evEl) c.evEl.textContent = gl.eventAt(66, t);
+  });
+}
 
 function theoryS() {
   const r = theory.getBoundingClientRect();
@@ -551,15 +783,18 @@ function theoryS() {
   return k + smooth(clamp((f - 0.28) / 0.5));
 }
 
-let S = 0, m = 0, imp = 0, lastK = -1;
-function updateDom(Sv, t) {
+let S = 0, m = 0, imp = 0, draw = 0, lastK = -1;
+function updateDom(Sv) {
   for (let i = 0; i < NSTEP; i++) {
-    const a = clamp(1 - Math.abs(Sv - i) * 2.2);
-    const y = (i - Sv) * 26;
-    const vis = a > 0.01 ? 'visible' : 'hidden';
-    sts[i].style.opacity = a.toFixed(3); sts[i].style.transform = `translateY(${y.toFixed(1)}px)`; sts[i].style.visibility = vis;
-    ros[i].style.opacity = a.toFixed(3); ros[i].style.transform = `translateY(${(y * 0.6).toFixed(1)}px)`; ros[i].style.visibility = vis;
+    const a = clamp(1 - Math.abs(Sv - i) * 2.2), y = (i - Sv) * 30;
+    sts[i].style.opacity = a.toFixed(3);
+    sts[i].style.transform = `translateY(${y.toFixed(1)}px)`;
+    sts[i].style.visibility = a > 0.01 ? 'visible' : 'hidden';
   }
+  const b = clamp((Sv - 4.4) / 0.5);
+  bars.style.opacity = b.toFixed(3);
+  bars.style.visibility = b > 0.01 ? 'visible' : 'hidden';
+  bars.querySelectorAll('.bar span').forEach((s) => (s.style.transform = `scaleY(${ease(b).toFixed(3)})`));
   const k = Math.round(Sv);
   if (k !== lastK) {
     lastK = k;
@@ -574,37 +809,27 @@ function frame(now) {
   last = now;
   if (!REDUCE) T += dt;
   const vh = innerHeight;
-  // morfosis del lazo en la señal: mientras la sección de teoría sube
-  const tr = theory.getBoundingClientRect();
+  const tr = theory.getBoundingClientRect(), ir = impA.getBoundingClientRect(), nr = intro.getBoundingClientRect();
   const mT = clamp(1 - tr.top / vh);
   const sT = theoryS();
-  const ir = impA.getBoundingClientRect();
   const iT = clamp(1 - ir.top / vh);
+  const dT = clamp((vh - nr.top) / (vh * 0.9));
   const k = REDUCE || NOLENIS ? 1 : 1 - Math.exp(-rdt * 7);
-  m += (mT - m) * k; S += (sT - S) * k; imp += (iT - imp) * k;
+  m += (mT - m) * k; S += (sT - S) * k; imp += (iT - imp) * k; draw += (dT - draw) * k;
   if (Math.abs(mT - m) < 1e-4) m = mT;
   if (Math.abs(sT - S) < 1e-4) S = sT;
   if (Math.abs(iT - imp) < 1e-4) imp = iT;
+  if (Math.abs(dT - draw) < 1e-4) draw = dT;
 
-  updateDom(S, T);
-
+  updateDom(S);
   const showMain = ir.bottom > 0;
   if (gl) {
     $('#gl').style.visibility = showMain ? 'visible' : 'hidden';
+    coLayer.style.visibility = showMain ? 'visible' : 'hidden';
     if (showMain) {
-      gl.st.m = m; gl.st.S = S; gl.st.imp = imp;
+      Object.assign(gl.st, { m, S, imp, draw: ease(draw) });
       gl.render(T);
-      // etiquetas de los dos tubos en importancia
-      if (imp > 0.6) {
-        const xr = mobile() ? 70 : 64;
-        const [ax, ay] = gl.project(xr, gl.FLAT, 0);
-        const [bx, by] = gl.project(xr, gl.unregAt(xr, T), 0.6);
-        const base = labs.getBoundingClientRect();
-        labR.style.transform = `translate(${(ax - base.left).toFixed(0)}px, ${(ay - base.top - 46).toFixed(0)}px)`;
-        labU.style.transform = `translate(${(bx - base.left).toFixed(0)}px, ${(by - base.top + 18).toFixed(0)}px)`;
-        evEl.textContent = gl.eventAt(xr + 8, T);
-        labs.classList.add('show');
-      } else labs.classList.remove('show');
+      placeCallouts(S, m, imp, T);
     }
   }
   if (hero) {
@@ -614,12 +839,11 @@ function frame(now) {
   for (const l of loops) if (l.vis) l.fn(T, dt);
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
 
 // ============================================================ Aplicaciones: recorrido horizontal
 function appsTrack() {
   const track = $('#track'), pin = $('.apps-pin');
-  if (!HAS_GSAP || !track || mobile() && false) return;
+  if (!HAS_GSAP || !track) return;
   const dist = () => Math.max(0, track.scrollWidth - innerWidth);
   G.to(track, {
     x: () => -dist(), ease: 'none',
@@ -653,15 +877,20 @@ function chrome() {
 }
 
 // ============================================================ Entrada de la portada
-function intro() {
+function introFx(tch) {
   if (!HAS_GSAP || REDUCE) return;
   G.timeline({ defaults: { ease: 'expo.out' } })
     .from('.frame', { clipPath: 'inset(8% 6% 8% 6% round 40px)', duration: 1.6 })
-    .from('.frame-txt .ln > span', { yPercent: 110, duration: 1.3, stagger: 0.1 }, 0.35)
-    .from('.kicker, .hero-foot > *, .nav > *', { opacity: 0, y: 12, duration: 1, stagger: 0.06 }, 0.6);
+    .from(tch, { yPercent: 110, rotateX: -90, opacity: 0, transformPerspective: 800, duration: 1.3, stagger: 0.028 }, 0.3)
+    .from('.kicker, .hero-foot > *, .nav > *', { opacity: 0, y: 12, duration: 1, stagger: 0.06 }, 0.7);
 }
 
+const tch = typeFx();
 appsTrack();
 chrome();
-intro();
-if (HAS_GSAP) addEventListener('load', () => ST.refresh());
+introFx(tch);
+requestAnimationFrame(frame);
+if (HAS_GSAP) {
+  addEventListener('load', () => ST.refresh());
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => ST.refresh());
+}

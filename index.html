@@ -9,20 +9,23 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=202611291445">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="css/style.css?v=202611291511">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
   <canvas id="gl" aria-hidden="true"></canvas>
+  <div class="co-layer" id="co" aria-hidden="true"><svg id="co-svg"></svg></div>
 
   <header class="nav" id="topbar">
-    <a class="brand" href="#inicio">Fuentes reguladas</a>
+    <a class="brand" href="#inicio" aria-label="Fuentes reguladas, volver al inicio">
+      <svg viewBox="0 0 60 24" aria-hidden="true"><path id="mark"/></svg>
+      <span>Fuentes reguladas</span>
+    </a>
     <nav class="pill" aria-label="Secciones">
       <a href="#teoria" data-nav="teoria">Teoría</a>
       <a href="#importancia" data-nav="importancia">Importancia</a>
       <a href="#aplicaciones" data-nav="aplicaciones">Aplicaciones</a>
-      <span class="dot" aria-hidden="true"></span>
     </nav>
   </header>
 
@@ -33,26 +36,29 @@
         <canvas id="hero-gl" aria-hidden="true"></canvas>
         <div class="frame-txt">
           <p class="kicker">Electrónica Análoga 243006, UNAD</p>
-          <h1><span class="ln"><span>Fuentes de alimentación</span></span><span class="ln"><span>reguladas</span></span></h1>
+          <h1 id="title"><span class="ln">Fuentes de</span><span class="ln">alimentación</span><span class="ln">reguladas</span></h1>
         </div>
       </div>
       <div class="hero-foot">
-        <p class="credit">Trabajo realizado por el estudiante <b>Leonardo Sánchez Montoya</b></p>
+        <p class="credit">Trabajo realizado por el estudiante Leonardo Sánchez Montoya</p>
         <p class="marks"><i>+</i><span>Fase 6, problema de diseño fuente de alimentación regulada y variable</span><i>+</i></p>
       </div>
     </section>
 
     <!-- ============ DECLARACIÓN ============ -->
     <section class="statement" id="intro">
-      <p class="big"><span class="ind"></span>De los 120&nbsp;V de la red a un voltaje continuo, estable y ajustable de 1.25&nbsp;V a 15&nbsp;V.</p>
+      <p class="big" id="statement">De los 120&nbsp;V de la red a un voltaje continuo, estable y ajustable de 1.25&nbsp;V a 15&nbsp;V.</p>
+      <div class="st-figs" aria-hidden="true">
+        <div><small>Entra</small><b>120 V</b><span>alterna, 60 Hz</span></div>
+        <div><small>Sale</small><b>1.25 a 15 V</b><span>continua y fija</span></div>
+      </div>
     </section>
 
     <!-- ============ TEORÍA ============ -->
     <section class="theory" id="teoria">
       <div class="scene" id="scene">
         <header class="t-head">
-          <h2>Teoría de funcionamiento</h2>
-          <p>Cinco bloques en cascada, y la señal cambia de forma en cada uno hasta llegar a la carga.</p>
+          <h2 data-split>Teoría de funcionamiento</h2>
           <ol class="chain" id="chain" aria-label="Diagrama de bloques de la fuente">
             <li>Voltaje AC</li><li>Rectificador</li><li>Filtro</li><li>Regulador</li><li>Carga</li>
           </ol>
@@ -67,7 +73,7 @@
           <article class="st">
             <p class="tag">Etapa 2 de 5</p>
             <h3>Rectificador</h3>
-            <p>Cuatro diodos en puente dejan pasar la corriente en un solo sentido, en cada semiciclo conducen dos y cada uno le resta 0.7&nbsp;V, así que la salida queda en pulsos de una sola polaridad a 120&nbsp;Hz.</p>
+            <p>En cada semiciclo conducen dos de los cuatro diodos del puente, y la corriente sale siempre en el mismo sentido. Cada diodo resta 0.7&nbsp;V y la salida queda en pulsos de una sola polaridad, a 120&nbsp;Hz.</p>
           </article>
           <article class="st">
             <p class="tag">Etapa 3 de 5</p>
@@ -77,7 +83,8 @@
           <article class="st">
             <p class="tag">Etapa 4 de 5</p>
             <h3>Regulador LM317</h3>
-            <p>Mantiene 1.25&nbsp;V fijos entre su salida y su terminal de ajuste, y con R1 y el potenciómetro R2 se elige la salida. La entrada debe quedar por encima de la salida incluso en el valle del rizo, y esa diferencia se vuelve calor.</p>
+            <p>Mantiene 1.25&nbsp;V fijos entre su salida y su terminal de ajuste, y con R1 y el potenciómetro R2 se elige la salida. Su entrada debe quedar por encima de la salida incluso en el valle del rizo, y esa diferencia se vuelve calor.</p>
+            <p class="eq">Vout = 1.25 V · (1 + R2/R1) + I<sub>ADJ</sub> · R2</p>
           </article>
           <article class="st">
             <p class="tag">Etapa 5 de 5</p>
@@ -91,19 +98,10 @@
           </article>
         </div>
 
-        <div class="reads" id="reads">
-          <dl class="ro"><div><dt>Red</dt><dd>120 V rms</dd></div><div><dt>Secundario</dt><dd>15 V rms</dd></div><div><dt>Relación</dt><dd>8 : 1</dd></div><div><dt>Pico</dt><dd>21.21 V</dd></div></dl>
-          <dl class="ro"><div><dt>Diodos</dt><dd>4 × 1N4001</dd></div><div><dt>Pico rectificado</dt><dd>19.81 V</dd></div><div><dt>Frecuencia</dt><dd>120 Hz</dd></div><div><dt>Caída</dt><dd>2 × 0.7 V</dd></div></dl>
-          <dl class="ro"><div><dt>C1</dt><dd>3300 µF</dd></div><div><dt>Rizo</dt><dd>252.53 mVpp</dd></div><div><dt>Promedio</dt><dd>19.65 V</dd></div><div><dt>Valle</dt><dd>19.48 V</dd></div></dl>
-          <dl class="ro"><div><dt>Referencia</dt><dd>1.25 V</dd></div><div><dt>R1, R2</dt><dd>240 Ω, 5 kΩ</dd></div><div class="wide"><dt>Salida</dt><dd class="eq">Vout = 1.25 V · (1 + R2/R1) + I<sub>ADJ</sub> · R2</dd></div></dl>
-          <dl class="ro"><div><dt>Salida</dt><dd>10 V</dd></div><div><dt>Carga</dt><dd>100 Ω</dd></div><div><dt>Corriente</dt><dd>100 mA</dd></div><div><dt>Rizo de salida</dt><dd>33 µV</dd></div></dl>
-          <dl class="ro margin">
-            <div class="bars" aria-label="Salida máxima con cada transformador">
-              <div class="bar no"><span style="--h:.75"></span><b>12.74 V</b><small>Trafo 12 V</small></div>
-              <div class="bar ok"><span style="--h:1"></span><b>16.98 V</b><small>Trafo 15 V</small></div>
-              <i class="goal" style="--g:.883"><em>15 V</em></i>
-            </div>
-          </dl>
+        <div class="bars" id="bars" aria-label="Salida máxima con cada transformador">
+          <div class="bar no"><span style="--h:.75"></span><b>12.74 V</b><small>Transformador de 12 V</small></div>
+          <div class="bar ok"><span style="--h:1"></span><b>16.98 V</b><small>Transformador de 15 V</small></div>
+          <i class="goal" style="--g:.883"><em>15 V pedidos</em></i>
         </div>
 
         <div class="hint" id="hint" aria-hidden="true"><span></span>Desliza</div>
@@ -113,19 +111,12 @@
     <!-- ============ IMPORTANCIA ============ -->
     <section class="imp" id="importancia">
       <div class="imp-a">
+        <div class="imp-stick">
         <header class="sec-head">
-          <h2>Importancia</h2>
+          <h2 data-split>Importancia</h2>
           <p>Los circuitos electrónicos se diseñan para un voltaje de alimentación definido, y si ese voltaje cambia, cambia su comportamiento.</p>
         </header>
-        <div class="tube-labels" aria-hidden="true">
-          <p class="tlab tlab-r" id="lab-r"><i></i>Regulada, 10 V fijos</p>
-          <p class="tlab tlab-u" id="lab-u"><i></i>Sin regular<span id="ev"></span></p>
-        </div>
-        <div class="effects">
-          <div class="fx"><svg id="fx-amp" viewBox="0 0 240 64" aria-hidden="true"></svg><h3>Amplificador</h3><p>El rizo se oye como zumbido.</p></div>
-          <div class="fx"><svg id="fx-dig" viewBox="0 0 240 64" aria-hidden="true"></svg><h3>Circuitos digitales</h3><p>Las variaciones causan fallas.</p></div>
-          <div class="fx"><div class="meter" aria-hidden="true"><span class="m-u" id="m-u">10.00 V</span><span class="m-r">10.00 V</span></div><h3>Medición</h3><p>Las lecturas salen erróneas.</p></div>
-          <p class="fx-end">La regulación elimina esas variaciones.</p>
+        <p class="imp-end" id="imp-end">La regulación elimina esas variaciones.</p>
         </div>
       </div>
 
@@ -165,7 +156,7 @@
     <section class="apps" id="aplicaciones">
       <div class="apps-pin">
         <header class="sec-head">
-          <h2>Aplicaciones</h2>
+          <h2 data-split>Aplicaciones</h2>
           <p>Las reguladas van dentro de casi todo lo que se conecta a la red, y las variables son la herramienta básica del laboratorio de electrónica.</p>
         </header>
         <div class="track-wrap">
@@ -196,24 +187,25 @@
     </section>
   </main>
 
-  <!-- ============ REFERENCIAS ============ -->
-  <footer class="refs">
-    <div class="refs-in">
-      <h2 class="tag">Referencias</h2>
-      <ol>
-        <li>López, E., Marrón, M. &amp; Bravo, I. (2008). <em>Fundamentos de electrónica</em> (2a.ed.). (pp. 14-52).</li>
-        <li>Boylestad, R. Nashelsky, L. (2013). <em>Electrónica: Teoría de circuitos y dispositivos electrónicos</em>. (pp. 783-810).</li>
-      </ol>
-      <div class="credit-end">
-        <p>Trabajo realizado por Leonardo Sánchez Montoya</p>
-        <p class="tag">Tutora Ivonne Lilian Castro Molano</p>
+  <!-- ============ CIERRE ============ -->
+  <footer class="end" id="final">
+    <svg class="end-wave" viewBox="0 0 1200 180" preserveAspectRatio="none" aria-hidden="true"><path id="end-wave"/></svg>
+    <div class="end-in">
+      <div class="end-refs">
+        <h2 class="tag">Referencias</h2>
+        <ol>
+          <li>López, E., Marrón, M. &amp; Bravo, I. (2008). <em>Fundamentos de electrónica</em> (2a.ed.). (pp. 14-52).</li>
+          <li>Boylestad, R. Nashelsky, L. (2013). <em>Electrónica: Teoría de circuitos y dispositivos electrónicos</em>. (pp. 783-810).</li>
+        </ol>
       </div>
+      <p class="end-credit" data-split>Trabajo realizado por Leonardo Sánchez Montoya</p>
+      <div class="end-meta tag"><span>Electrónica Análoga 243006, UNAD</span><span>Tutora Ivonne Lilian Castro Molano</span></div>
     </div>
   </footer>
 
-  <script src="vendor/gsap.min.js?v=202611291445"></script>
-  <script src="vendor/ScrollTrigger.min.js?v=202611291445"></script>
-  <script src="vendor/lenis.min.js?v=202611291445"></script>
-  <script type="module" src="js/app.js?v=202611291445"></script>
+  <script src="vendor/gsap.min.js?v=202611291511"></script>
+  <script src="vendor/ScrollTrigger.min.js?v=202611291511"></script>
+  <script src="vendor/lenis.min.js?v=202611291511"></script>
+  <script type="module" src="js/app.js?v=202611291511"></script>
 </body>
 </html>
