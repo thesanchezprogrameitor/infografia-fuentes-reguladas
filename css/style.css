@@ -92,15 +92,20 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .marks { display: flex; align-items: center; gap: clamp(12px, 3vw, 48px); font-size: 13px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; }
 .marks i { font-style: normal; font-weight: 300; font-size: 22px; line-height: 1; }
 
-/* ---------- Declaración: la onda de la red pasa por detrás ---------- */
-.statement { position: relative; min-height: 100svh; display: grid; align-content: center; gap: clamp(28px, 6svh, 64px); padding: 16svh var(--gut); }
-.statement .big { font-weight: 500; font-size: clamp(2.1rem, 1rem + 4.6vw, 6.6rem); line-height: .98; letter-spacing: -.035em; max-width: 14em; font-variation-settings: "wdth" 104; }
-.statement .big .w { opacity: .12; transition: none; }
-.st-figs { display: flex; gap: clamp(24px, 8vw, 140px); justify-content: flex-end; }
-.st-figs div { display: grid; gap: 4px; }
-.st-figs small { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.st-figs b { text-shadow: 0 0 18px var(--bg), 0 0 6px var(--bg); font-weight: 700; font-size: clamp(2.2rem, 1.4rem + 3vw, 4.8rem); line-height: .9; letter-spacing: -.04em; color: var(--blue); font-variation-settings: "wdth" 115; }
-.st-figs span { color: var(--ink-2); }
+/* ---------- Declaración: el símbolo de alterna se vuelve continua ---------- */
+.statement { position: relative; height: 240svh; }
+.st-stick { position: sticky; top: 0; height: 100svh; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: center; gap: var(--gut); padding: calc(var(--nav) + 10px) var(--gut) 4svh; }
+.statement .big { font-weight: 500; font-size: clamp(2rem, .9rem + 3.6vw, 5.4rem); line-height: .98; letter-spacing: -.035em; font-variation-settings: "wdth" 104; }
+.statement .big .w { opacity: .12; }
+.st-read { display: grid; gap: 6px; margin-top: clamp(26px, 6svh, 64px); }
+.st-read small { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.st-read b { font-weight: 700; font-size: clamp(2.8rem, 1.6rem + 4vw, 6.4rem); line-height: .9; letter-spacing: -.04em; color: var(--blue); font-variation-settings: "wdth" 118; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-read span { font-size: var(--lead); color: var(--ink-2); }
+.glyph { width: 100%; max-height: 76svh; justify-self: center; overflow: visible; }
+.g-ring { fill: none; stroke: var(--ink); stroke-width: 3; stroke-dasharray: 1068.1; transform: rotate(-90deg); transform-origin: 200px 200px; }
+.g-wave { fill: none; stroke: var(--blue); stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
+.g-dash { fill: none; stroke: var(--blue); stroke-width: 18; stroke-dasharray: 36 22; opacity: 0; }
+.g-lab { font-family: var(--mono); font-size: 14px; letter-spacing: .1em; text-transform: uppercase; fill: var(--muted); text-anchor: middle; }
 
 /* ---------- Teoría ---------- */
 .theory { position: relative; height: calc(100svh + 5 * 100svh); }
@@ -241,7 +246,9 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
   #title { font-size: min(11.5vw, 9svh); }
   .hero-foot { flex-direction: column; align-items: flex-start; }
   .marks { font-size: 11px; gap: 10px; }
-  .st-figs { justify-content: flex-start; }
+  .st-stick { grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: center; gap: 4svh; }
+  .glyph { order: -1; max-height: 30svh; }
+  .st-read { margin-top: 3svh; }
 
   .scene { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; padding-inline: 16px; }
   .t-head h2 { font-size: min(8.4vw, 6svh); white-space: normal; }

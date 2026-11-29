@@ -542,16 +542,61 @@ function typeFx() {
     $('#inicio').addEventListener('pointerleave', () => { px = py = -1e4; if (!raf) raf = requestAnimationFrame(apply); });
   }
   // frases que se llenan palabra por palabra con el scroll
-  [['#statement', '#intro', 'top 70%', 'bottom 75%'], ['#imp-end', '.imp-a', 'top -20%', 'bottom bottom']].forEach(([sel, trig, start, end]) => {
+  [['#statement', '#intro', 'top 65%', 'top -55%'], ['#imp-end', '.imp-a', 'top -20%', 'bottom bottom']].forEach(([sel, trig, start, end]) => {
     const el = $(sel); if (!el) return;
     const ws = splitWords(el);
     if (!HAS_GSAP || REDUCE) { ws.forEach((w) => (w.style.opacity = 1)); return; }
     G.to(ws, { opacity: 1, ease: 'none', stagger: 0.1, scrollTrigger: { trigger: trig, start, end, scrub: 0.6 } });
   });
-  if (HAS_GSAP && !REDUCE) {
-    G.from('.st-figs > div', { y: 60, opacity: 0, duration: 1.2, ease: 'expo.out', stagger: 0.12, scrollTrigger: { trigger: '.st-figs', start: 'top 90%' } });
-  }
   return tch;
+}
+
+// ============================================================ Declaración: alterna → continua
+function scramble(el, to, dur = 0.7) {
+  if (REDUCE) { el.textContent = to; return; }
+  clearInterval(el._t);
+  const from = el.textContent, pool = '0123456789.,V~', n = Math.max(from.length, to.length), t0 = performance.now();
+  el._t = setInterval(() => {
+    const k = clamp((performance.now() - t0) / (dur * 1000));
+    let out = '';
+    for (let i = 0; i < n; i++) {
+      const ch = to[i] || '';
+      if (i / n < k) out += ch;
+      else out += ch === ' ' ? ' ' : pool[Math.floor(Math.random() * pool.length)];
+    }
+    el.textContent = out.trimEnd();
+    if (k >= 1) { clearInterval(el._t); el.textContent = to; }
+  }, 32);
+}
+function glyph(loops) {
+  const sec = $('#intro'), wave = $('#g-wave'), ring = $('#g-ring'), dash = $('#g-dash'), lab = $('#g-lab');
+  const rk = $('#rd-k'), rv = $('#rd-v'), rs = $('#rd-s');
+  if (!sec || !wave) return;
+  let side = 0;
+  loops.push({ el: sec, fn: (t) => {
+    const r = sec.getBoundingClientRect();
+    const p = clamp(-r.top / Math.max(1, r.height - innerHeight));
+    const q = ease(clamp((p - 0.28) / 0.55));
+    const x0 = lerp(92, 70, q), x1 = lerp(308, 330, q), cy = lerp(200, 170, q), A = 72 * (1 - q);
+    let d = '';
+    for (let i = 0; i <= 140; i++) {
+      const u = i / 140;
+      d += (i ? 'L' : 'M') + lerp(x0, x1, u).toFixed(1) + ' ' + (cy - A * Math.sin(2 * Math.PI * (u * 1.5 - t * 0.45))).toFixed(1);
+    }
+    wave.setAttribute('d', d);
+    ring.style.strokeDashoffset = (1068.1 * q).toFixed(1);
+    ring.style.opacity = (1 - 0.4 * q).toFixed(3);
+    dash.style.opacity = clamp((q - 0.35) / 0.4).toFixed(3);
+    dash.style.transform = `translateY(${lerp(40, 0, q).toFixed(1)}px)`;
+    lab.textContent = q > 0.5 ? 'Corriente continua' : 'Corriente alterna';
+    const s = p > 0.58 ? 1 : 0;
+    if (s !== side) {
+      side = s;
+      rk.textContent = s ? 'Sale' : 'Entra';
+      rs.textContent = s ? 'continua y fija' : 'alterna, 60 Hz';
+      scramble(rv, s ? '1.25 a 15 V' : '120 V');
+    }
+  } });
 }
 
 // ============================================================ Partes 2D
@@ -623,6 +668,7 @@ function parts2d(loops) {
 // ============================================================ Orquestación
 const loops = [];
 parts2d(loops);
+glyph(loops);
 loops.forEach((l) => {
   l.vis = !l.el;
   if (l.el && 'IntersectionObserver' in window) new IntersectionObserver((e) => { l.vis = e[0].isIntersecting; }, { rootMargin: '60px' }).observe(l.el);

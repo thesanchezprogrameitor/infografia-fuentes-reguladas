@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=202611291532">
+  <link rel="stylesheet" href="css/style.css?v=202611291537">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -47,10 +47,17 @@
 
     <!-- ============ DECLARACIÓN ============ -->
     <section class="statement" id="intro">
-      <p class="big" id="statement">De los 120&nbsp;V de la red a un voltaje continuo, estable y ajustable de 1.25&nbsp;V a 15&nbsp;V.</p>
-      <div class="st-figs" aria-hidden="true">
-        <div><small>Entra</small><b>120 V</b><span>alterna, 60 Hz</span></div>
-        <div><small>Sale</small><b>1.25 a 15 V</b><span>continua y fija</span></div>
+      <div class="st-stick">
+        <div class="st-copy">
+          <p class="big" id="statement">De los 120&nbsp;V de la red a un voltaje continuo, estable y ajustable de 1.25&nbsp;V a 15&nbsp;V.</p>
+          <div class="st-read" aria-hidden="true"><small id="rd-k">Entra</small><b id="rd-v">120 V</b><span id="rd-s">alterna, 60 Hz</span></div>
+        </div>
+        <svg class="glyph" id="glyph" viewBox="0 0 400 420" aria-hidden="true">
+          <circle class="g-ring" id="g-ring" cx="200" cy="200" r="170"/>
+          <path class="g-dash" id="g-dash" d="M70 245H330"/>
+          <path class="g-wave" id="g-wave"/>
+          <text class="g-lab" id="g-lab" x="200" y="410">Corriente alterna</text>
+        </svg>
       </div>
     </section>
 
@@ -208,9 +215,9 @@
     </div>
   </footer>
 
-  <script src="vendor/gsap.min.js?v=202611291532"></script>
-  <script src="vendor/ScrollTrigger.min.js?v=202611291532"></script>
-  <script src="vendor/lenis.min.js?v=202611291532"></script>
-  <script type="module" src="js/app.js?v=202611291532"></script>
+  <script src="vendor/gsap.min.js?v=202611291537"></script>
+  <script src="vendor/ScrollTrigger.min.js?v=202611291537"></script>
+  <script src="vendor/lenis.min.js?v=202611291537"></script>
+  <script type="module" src="js/app.js?v=202611291537"></script>
 </body>
 </html>
