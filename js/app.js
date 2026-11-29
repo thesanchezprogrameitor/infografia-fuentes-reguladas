@@ -339,7 +339,7 @@ function mainScene() {
     const { m, S, imp } = st;
     const gP = ease(clamp((m - 0.84) / 0.16));
     const lt = ease(clamp(S - 4));
-    const out = ease(clamp(imp * 1.6));
+    const lift = ease(clamp(imp * 1.25)) * 10, out = ease(clamp((imp - 0.6) / 0.4));
     const slide = mobile() ? 4.2 : 7;
     // --- productos: uno a la vez en el centro, luego todos en fila
     prods.forEach((p, i) => {
@@ -348,7 +348,7 @@ function mainScene() {
       p.piv.visible = s > 0.004;
       if (!p.piv.visible) return;
       p.piv.scale.setScalar(s);
-      p.piv.position.set(lerp((i - S) * slide, LX[i], lt), lerp(p.y, 0.1, lt), lerp(-Math.abs(i - S) * 2.5, 0, lt));
+      p.piv.position.set(lerp((i - S) * slide, LX[i], lt), lerp(p.y, 0.1, lt) + lift, lerp(-Math.abs(i - S) * 2.5, 0, lt));
       p.piv.rotation.y = p.base + (i - S) * 1.3 * (1 - lt) + 0.28 * Math.sin(t * 0.45 + i * 1.7);
     });
 
@@ -374,9 +374,9 @@ function mainScene() {
     });
 
     // --- importancia
-    const gD = ease(clamp((imp - 0.72) / 0.28));
-    devParts.forEach((o) => { o.scale.setScalar(Math.max(0.0001, 1.05 * gD)); o.visible = gD > 0.003; });
-    if (gD > 0.003) {
+    const gD = ease(clamp((imp - 0.4) / 0.6)), drop = (1 - gD) * 9;
+    devs.forEach((d) => [d.sp.g, d.ch.g, d.mt.g].forEach((o) => { o.position.y = ROWS[d.row] - drop; o.scale.setScalar(1.05); o.visible = gD > 0.002; }));
+    if (gD > 0.002) {
       const [e1, e2] = evState(t);
       devs.forEach((d) => {
         const bad = d.row === 1;
@@ -724,7 +724,7 @@ function placeCallouts(S, m, imp, t) {
       if (c.rank === 1) { lx = vw - 16; ly = band[0] + 6; tx = '-100%'; } else { lx = 16; ly = band[1] - 4; tx = '0'; }
     } else if (c.s === 'c') tx = '-50%';
     else if (c.left) { tx = '0'; lx = sx; }
-    else if (c.s === 'i') tx = '-100%';
+    else if (c.s === 'i') { tx = '-100%'; lx = Math.max(lx, width + 12); }
     else {
       if (ox > 0 && lx + width > vw - 10) { ox = -Math.abs(ox); lx = sx + ox; }
       if (ox < 0 && lx - width < 10) { ox = Math.abs(ox); lx = sx + ox; }
