@@ -68,7 +68,7 @@ main, .end { position: relative; z-index: 1; }
 /* ---------- Navegación ---------- */
 .nav { position: fixed; z-index: 30; inset: 0 0 auto; height: var(--nav); display: flex; align-items: center; justify-content: space-between; padding-inline: var(--gut); pointer-events: none; }
 .nav > * { pointer-events: auto; }
-.brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: clamp(.95rem, .8rem + .45vw, 1.25rem); letter-spacing: -.01em; text-transform: uppercase; font-variation-settings: "wdth" 118; }
+.brand { display: flex; align-items: center; gap: 12px; padding: 12px 18px 12px 14px; margin-left: -14px; border-radius: 999px; background: rgba(240, 241, 250, .78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-weight: 700; font-size: clamp(.95rem, .8rem + .45vw, 1.25rem); letter-spacing: -.01em; text-transform: uppercase; font-variation-settings: "wdth" 118; }
 .brand svg { width: 54px; height: 22px; }
 .brand path { fill: none; stroke: var(--blue); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .pill { display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 999px; background: var(--ink-2); color: #fff; }

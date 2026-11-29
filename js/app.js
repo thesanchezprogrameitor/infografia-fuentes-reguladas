@@ -417,7 +417,7 @@ function mainScene() {
     }
 
     // --- señal sin regular y aparatos de importancia
-    const gU = ease(clamp(st.imp * 1.4 - 0.25));
+    const gU = ease(clamp((st.imp - 0.62) / 0.38));
     un.visible = gU > 0.01;
     if (gU > 0.01) {
       const up = un.pts;
@@ -427,7 +427,7 @@ function mainScene() {
       }
       un.build();
     }
-    const gD = ease(clamp(st.imp * 1.6 - 0.45));
+    const gD = ease(clamp((st.imp - 0.78) / 0.22));
     devParts.forEach((o) => { o.scale.setScalar(Math.max(0.0001, 1.05 * gD)); o.visible = gD > 0.003; });
     if (gD > 0.003) {
       devs.forEach((d) => {
@@ -470,7 +470,7 @@ function mainScene() {
     const heat = clamp(1 - Math.abs(st.S - 3) * 0.9) * (m > 0.9 ? 1 : 0);
     rg.heatMat.emissiveIntensity = heat * (0.16 + 0.08 * Math.sin(t * 2.4));
     ld.halo.material.opacity = 0.75 + 0.05 * Math.sin(t * 1.3);
-    const gP = ease(clamp((m - 0.35) / 0.5));
+    const gP = ease(clamp((m - 0.84) / 0.16));
     parts.forEach(([o, s0]) => { o.scale.setScalar(Math.max(0.0001, s0 * gP)); o.visible = gP > 0.002; });
 
     // --- cámara
