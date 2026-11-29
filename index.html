@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=202611291518">
+  <link rel="stylesheet" href="css/style.css?v=202611291532">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -89,7 +89,7 @@
           <article class="st">
             <p class="tag">Etapa 5 de 5</p>
             <h3>Carga</h3>
-            <p>Recibe un voltaje continuo y estable, que ya no depende de la red ni de la corriente que consume.</p>
+            <p>En el diseño la carga es una resistencia de 100&nbsp;Ω, y recibe un voltaje continuo y estable que ya no depende de la red ni de la corriente que consume.</p>
           </article>
           <article class="st">
             <p class="tag">El sistema completo</p>
@@ -97,6 +97,11 @@
             <p>El regulador necesita 2.5&nbsp;V de margen sobre el valle del rizo. Con un transformador de 12&nbsp;V la salida máxima sería 12.74&nbsp;V, y con el de 15&nbsp;V llega a 16.98&nbsp;V, así que los 15&nbsp;V se alcanzan con margen.</p>
           </article>
         </div>
+
+        <figure class="sig" id="sig" aria-label="Forma de onda a la entrada y a la salida de la etapa">
+          <svg viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="400" y1="60" y2="60"/><path class="si" id="sig-in"/><path class="so" id="sig-out"/></svg>
+          <figcaption><span><i class="ki"></i>Entra</span><span><i class="ko"></i>Sale</span></figcaption>
+        </figure>
 
         <div class="bars" id="bars" aria-label="Salida máxima con cada transformador">
           <div class="bar no"><span style="--h:.75"></span><b>12.74 V</b><small>Transformador de 12 V</small></div>
@@ -203,9 +208,9 @@
     </div>
   </footer>
 
-  <script src="vendor/gsap.min.js?v=202611291518"></script>
-  <script src="vendor/ScrollTrigger.min.js?v=202611291518"></script>
-  <script src="vendor/lenis.min.js?v=202611291518"></script>
-  <script type="module" src="js/app.js?v=202611291518"></script>
+  <script src="vendor/gsap.min.js?v=202611291532"></script>
+  <script src="vendor/ScrollTrigger.min.js?v=202611291532"></script>
+  <script src="vendor/lenis.min.js?v=202611291532"></script>
+  <script type="module" src="js/app.js?v=202611291532"></script>
 </body>
 </html>

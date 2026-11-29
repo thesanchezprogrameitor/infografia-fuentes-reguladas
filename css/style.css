@@ -93,7 +93,7 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .marks i { font-style: normal; font-weight: 300; font-size: 22px; line-height: 1; }
 
 /* ---------- Declaración: la onda de la red pasa por detrás ---------- */
-.statement { position: relative; min-height: 130svh; display: grid; align-content: center; gap: clamp(28px, 6svh, 64px); padding: 16svh var(--gut); }
+.statement { position: relative; min-height: 100svh; display: grid; align-content: center; gap: clamp(28px, 6svh, 64px); padding: 16svh var(--gut); }
 .statement .big { font-weight: 500; font-size: clamp(2.1rem, 1rem + 4.6vw, 6.6rem); line-height: .98; letter-spacing: -.035em; max-width: 14em; font-variation-settings: "wdth" 104; }
 .statement .big .w { opacity: .12; transition: none; }
 .st-figs { display: flex; gap: clamp(24px, 8vw, 140px); justify-content: flex-end; }
@@ -131,6 +131,16 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .goal { position: absolute; left: 0; right: 0; bottom: calc(58px + var(--g) * (100% - 58px)); height: 0; border-top: 2px dashed var(--heat); font-style: normal; }
 .goal em { position: absolute; left: 0; top: -22px; font-family: var(--mono); font-style: normal; font-size: 11.5px; color: var(--heat); }
 
+.sig { grid-column: 2; grid-row: 3; justify-self: end; align-self: end; width: min(100%, 420px); margin: 0; opacity: 0; visibility: hidden; }
+.sig svg { width: 100%; height: clamp(90px, 13svh, 130px); overflow: visible; }
+.sig line { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sig path { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.sig .si { stroke: #a9adbd; stroke-width: 1.6; stroke-dasharray: 4 5; }
+.sig .so { stroke: var(--blue); stroke-width: 3.2; }
+.sig figcaption { display: flex; gap: 22px; margin-top: 10px; font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sig figcaption i { display: inline-block; width: 18px; height: 3px; margin-right: 8px; vertical-align: middle; }
+.sig .ki { background: repeating-linear-gradient(90deg, #a9adbd 0 4px, transparent 4px 8px); }
+.sig .ko { background: var(--blue); }
 .hint { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); transition: opacity .4s; }
 .hint span { width: 1px; height: 26px; background: linear-gradient(var(--blue), transparent); animation: drop 1.6s var(--ease) infinite; }
 @keyframes drop { 0% { transform: scaleY(0); transform-origin: top; } 50% { transform: scaleY(1); transform-origin: top; } 51% { transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
@@ -241,6 +251,9 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
   .st p:not(.tag):not(.eq) { margin-top: 8px; font-size: .98rem; line-height: 1.42; }
   .bars { grid-column: 1; grid-row: 2; align-self: end; justify-self: stretch; width: 100%; height: clamp(150px, 24svh, 220px); }
   .hint { display: none; }
+  .sig { grid-column: 1; grid-row: 2; justify-self: stretch; width: 100%; align-self: end; margin-bottom: 8px; }
+  .sig svg { height: 64px; }
+  .sig figcaption { margin-top: 4px; font-size: 9.5px; }
   .co b { font-size: 1.05rem; }
   .co small { font-size: 9.5px; }
   .co.c { width: 9.5em; }

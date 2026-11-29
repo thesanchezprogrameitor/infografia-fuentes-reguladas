@@ -202,65 +202,36 @@ function makeMeter(M) {
   return { g, pivot, needle };
 }
 
-// ============================================================ Tubo con vértices propios
-class Tube {
-  constructor(n, radial, radius, mat) {
-    this.n = n; this.rad = radial; this.r = radius;
-    this.pts = new Float32Array(n * 3);
-    const pos = new Float32Array(n * radial * 3), nor = new Float32Array(n * radial * 3);
-    const idx = [];
-    for (let i = 0; i < n - 1; i++) for (let j = 0; j < radial; j++) {
-      const a = i * radial + j, b = i * radial + ((j + 1) % radial), c = a + radial, d = b + radial;
-      idx.push(a, b, c, b, d, c);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setIndex(idx);
-    this.mesh = new THREE.Mesh(geo, mat);
-    this.mesh.frustumCulled = false;
-    this.caps = [0, 1].map(() => new THREE.Mesh(new THREE.SphereGeometry(radius, 20, 14), mat));
-    this.cos = new Float32Array(radial); this.sin = new Float32Array(radial);
-    for (let j = 0; j < radial; j++) { const a = j / radial * Math.PI * 2; this.cos[j] = Math.cos(a); this.sin[j] = Math.sin(a); }
-    this.drawn = n;
+// ============================================================ Resistencia de carga (100 Ω: marrón, negro, marrón, dorado)
+function makeResistor(M) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshPhysicalMaterial({ color: 0xe6dcc6, roughness: 0.45, clearcoat: 0.6 });
+  const prof = [];
+  for (let i = 0; i <= 24; i++) {
+    const u = i / 24, x = -1 + 2 * u;
+    const bulge = 0.34 + 0.07 * Math.max(0, Math.abs(x) - 0.55) / 0.45;
+    const r = Math.abs(x) > 0.96 ? bulge * Math.sqrt(Math.max(0, 1 - ((Math.abs(x) - 0.96) / 0.04) ** 2)) : bulge;
+    prof.push(new THREE.Vector2(Math.max(0.001, r), x * 0.95));
   }
-  add(scene) { scene.add(this.mesh, ...this.caps); }
-  set visible(v) { this.mesh.visible = v; this.caps.forEach((c) => (c.visible = v)); }
-  draw(f) {
-    const k = Math.max(0, Math.min(this.n, Math.round(this.n * f)));
-    this.drawn = k;
-    this.mesh.geometry.setDrawRange(0, Math.max(0, k - 1) * this.rad * 6);
-    this.visible = k > 1;
-  }
-  build() {
-    const { rad, r, pts, cos, sin } = this, n = Math.max(2, this.drawn);
-    const pos = this.mesh.geometry.attributes.position.array, nor = this.mesh.geometry.attributes.normal.array;
-    for (let i = 0; i < n; i++) {
-      const i0 = Math.max(0, i - 1) * 3, i1 = Math.min(this.n - 1, i + 1) * 3;
-      let tx = pts[i1] - pts[i0], ty = pts[i1 + 1] - pts[i0 + 1], tz = pts[i1 + 2] - pts[i0 + 2];
-      const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
-      let ux = 0, uy = 0, uz = 1;
-      if (Math.abs(tz) > 0.9) { ux = 0; uy = 1; uz = 0; }
-      let nx = ty * uz - tz * uy, ny = tz * ux - tx * uz, nz = tx * uy - ty * ux;
-      const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
-      const bx = ty * nz - tz * ny, by = tz * nx - tx * nz, bz = tx * ny - ty * nx;
-      const px = pts[i * 3], py = pts[i * 3 + 1], pz = pts[i * 3 + 2];
-      for (let j = 0; j < rad; j++) {
-        const vx = cos[j] * nx + sin[j] * bx, vy = cos[j] * ny + sin[j] * by, vz = cos[j] * nz + sin[j] * bz;
-        const k = (i * rad + j) * 3;
-        nor[k] = vx; nor[k + 1] = vy; nor[k + 2] = vz;
-        pos[k] = px + r * vx; pos[k + 1] = py + r * vy; pos[k + 2] = pz + r * vz;
-      }
-    }
-    this.mesh.geometry.attributes.position.needsUpdate = true;
-    this.mesh.geometry.attributes.normal.needsUpdate = true;
-    const e = (n - 1) * 3;
-    this.caps[0].position.set(pts[0], pts[1], pts[2]);
-    this.caps[1].position.set(pts[e], pts[e + 1], pts[e + 2]);
-  }
+  const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), bodyMat); body.rotation.z = Math.PI / 2; g.add(body);
+  const band = (x, color, metal) => {
+    const m = metal ? new THREE.MeshStandardMaterial({ color, metalness: 1, roughness: 0.3 }) : new THREE.MeshPhysicalMaterial({ color, roughness: 0.4, clearcoat: 0.5 });
+    const b = cyl(0.348, 0.12, m, 48); b.rotation.z = Math.PI / 2; b.position.x = x; g.add(b);
+  };
+  band(-0.5, 0x6b3a1e); band(-0.27, 0x111111); band(-0.04, 0x6b3a1e); band(0.52, 0xc9a227, true);
+  [-1, 1].forEach((s) => {
+    const l = cyl(0.035, 0.75, M.metal, 12); l.rotation.z = Math.PI / 2; l.position.x = s * 1.3; g.add(l);
+    const d = cyl(0.035, 1.1, M.metal, 12); d.position.set(s * 1.66, -0.55, 0); g.add(d);
+    const k = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.035, 8, 12, Math.PI / 2), M.metal);
+    k.position.set(s * 1.6, -0.06, 0); k.rotation.z = s > 0 ? 0 : Math.PI / 2; g.add(k);
+  });
+  shadowAll(g);
+  const dotMat = new THREE.MeshBasicMaterial({ color: 0x3b55ff });
+  const dots = [0, 1, 2, 3].map(() => { const d = sph(0.05, dotMat); g.add(d); return d; });
+  return { g, dots };
 }
 
-// ============================================================ Escena principal
+// ============================================================ Escena principal: catálogo de componentes
 function mainScene() {
   const canvas = $('#gl');
   let renderer;
@@ -275,62 +246,49 @@ function mainScene() {
   const scene = new THREE.Scene();
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-  const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 400);
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 400);
 
-  const key = new THREE.DirectionalLight(0xffffff, 1.6);
+  const key = new THREE.DirectionalLight(0xffffff, 1.7);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 8;
+  key.shadow.radius = 10;
   key.shadow.bias = -0.0004;
-  const sc = key.shadow.camera; sc.left = -9; sc.right = 9; sc.top = 9; sc.bottom = -9; sc.near = 1; sc.far = 40;
+  const sc = key.shadow.camera; sc.near = 1; sc.far = 40;
+  key.position.set(3, 10, 6);
   scene.add(key, key.target);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xd9dcf0, 0.5));
-
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 60), new THREE.ShadowMaterial({ opacity: 0.09 }));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(40, -2.05, 0); ground.receiveShadow = true;
-  scene.add(ground);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xd9dcf0, 0.55));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.13 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
   const M = materials();
-  const tr = makeTransformer(M); tr.position.set(XC[0], 0, -0.1); tr.rotation.y = -0.32; scene.add(tr);
-  const br = makeBridge(M); br.g.position.set(XC[1], 0.4, 0.9); scene.add(br.g);
-  const cp = makeCapacitor(M); cp.g.position.set(XC[2], -0.1, -1.0); scene.add(cp.g);
-  const rg = makeRegulator(M); rg.g.position.set(XC[3], 0.2, 0.05); rg.g.rotation.y = 0.75; scene.add(rg.g);
-  const ld = makeLoad(M); ld.g.position.set(XC[4], 0.6, -0.2); scene.add(ld.g);
-  const parts = [tr, br.g, cp.g, rg.g, ld.g].map((o) => [o, o.scale.x]);
+  const tr = makeTransformer(M);
+  const br = makeBridge(M);
+  const cp = makeCapacitor(M);
+  const rg = makeRegulator(M);
+  const rs = makeResistor(M);
+  const prods = [
+    { o: tr, base: -0.45, y: 0.15, s: 1.2 },
+    { o: br.g, base: 0, y: 0.2, s: 1.25 },
+    { o: cp.g, base: 0.35, y: 0.25, s: 1.15 },
+    { o: rg.g, base: -0.55, y: 0.2, s: 1.15 },
+    { o: rs.g, base: -0.25, y: 0.15, s: 1.3 },
+  ];
+  prods.forEach((p) => { p.piv = new THREE.Group(); p.piv.add(p.o); scene.add(p.piv); });
+  const LX = mobile() ? [-5.2, -2.6, 0, 2.6, 5.2] : [-8.4, -4.2, 0, 4.2, 8.4];
 
-  // Importancia: misma fila de aparatos en la señal regulada y en la sin regular
-  const UN_Y = -2.6, DX = mobile() ? [71, 76, 81] : [67.5, 76, 84.5];
-  const devs = [FLAT, UN_Y].map((y, row) => {
+  // Importancia: los mismos aparatos con señal regulada (arriba) y sin regular (abajo)
+  const DXI = mobile() ? [-3.1, 0, 3.1] : [-5.2, 0, 5.2], ROWS = [1.05, -1.75];
+  const devs = ROWS.map((y, row) => {
     const sp = makeSpeaker(M), ch = makeChip(M), mt = makeMeter(M);
-    [sp.g, ch.g, mt.g].forEach((o, i) => { o.position.set(DX[i], y + 0.05, -0.95); o.scale.setScalar(1.05); scene.add(o); });
+    [sp.g, ch.g, mt.g].forEach((o, i) => { o.position.set(DXI[i], y, 0); scene.add(o); });
     return { sp, ch, mt, row };
   });
   const devParts = devs.flatMap((d) => [d.sp.g, d.ch.g, d.mt.g]);
-
-  // Tubo de la señal: de x = -34 a x = 96
-  const XA = -34, XB = 96, PER_UNIT = 15;
-  const N = Math.round((XB - XA) * PER_UNIT);
-  const sig = new Tube(N, 14, 0.11, M.blue); sig.add(scene);
-  // Señal sin regular
-  const XU0 = 56, XU1 = 98, NU = Math.round((XU1 - XU0) * 14);
-  const un = new Tube(NU, 12, 0.11, M.black); un.add(scene);
   const CYC = 13;
   const EV = [{ a: 2.5, b: 6, s: 'La red baja' }, { a: 8, b: 11.8, s: 'La carga pide más corriente' }];
   const edge = (c, a, b) => smooth(clamp((c - a) / 0.6)) * (1 - smooth(clamp((c - b) / 0.6)));
-  function evState(x, t) {
-    const c = frac((t - (x - XU0) / 6) / CYC) * CYC;
-    return [edge(c, EV[0].a, EV[0].b), edge(c, EV[1].a, EV[1].b), c];
-  }
-  function unreg(x, t) {
-    const [e1, e2] = evState(x, t);
-    const ripple = 0.12 * lerp(1, 2.6, e2) * (frac((t * SPEED - x) / LAMBDA * 2) - 0.5);
-    return UN_Y - 0.6 * e1 - 0.45 * e2 - ripple;
-  }
-  function eventAt(x, t) {
-    const c = evState(x, t)[2];
-    const e = EV.find((v) => c > v.a + 0.3 && c < v.b + 0.3);
-    return e ? e.s : '';
-  }
+  function evState(t) { const c = frac(t / CYC) * CYC; return [edge(c, EV[0].a, EV[0].b), edge(c, EV[1].a, EV[1].b), c]; }
+  function eventAt(t) { const c = evState(t)[2]; const e = EV.find((v) => c > v.a + 0.3 && c < v.b + 0.3); return e ? e.s : ''; }
 
   // Cámara
   const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -338,161 +296,127 @@ function mainScene() {
     const vf = cam.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * cam.aspect);
     return Math.max(halfW / Math.tan(hf), halfH / Math.tan(vf));
   }
-  function stageCam(k) {
-    if (k === 5) {
-      if (mobile()) { const d = fitDist(24, 5); return { p: v3(18, d * 0.25, d), l: v3(18, 1.6, 0) }; }
-      const d = fitDist(27, 6); return { p: v3(18, d * 0.2, d), l: v3(18, -1.2, 0) };
-    }
-    const x = XC[k];
-    if (mobile()) { const d = fitDist(3.3, 5.2); return { p: v3(x - 0.5, 1.1, d), l: v3(x, -1.3, 0) }; }
-    const d = fitDist(7.6, 4.4);
-    return { p: v3(x - 0.9, 1.0, d), l: v3(x, -0.55, 0) };
-  }
-  function heroCam() { const d = mobile() ? 30 : 22; return { p: v3(0, 0.2, d), l: v3(0, 0, 0) }; }
-  function impCam() {
-    if (mobile()) { const d = fitDist(6.6, 5); return { p: v3(76, 0.4, d), l: v3(76, -1.6, 0) }; }
-    const d = fitDist(11.6, 4.0); return { p: v3(76, 0.8, d), l: v3(76, -1.2, 0) };
-  }
+  const camSingle = () => { const d = mobile() ? fitDist(3.2, 5.2) : fitDist(7.2, 4.2); return { p: v3(0, 1.4, d), l: v3(0, mobile() ? -1.0 : -0.05, 0) }; };
+  const camLine = () => { const d = mobile() ? fitDist(6.6, 5) : fitDist(11.5, 3.6); return { p: v3(0, 2.6, d), l: v3(0, mobile() ? 1.2 : -0.7, 0) }; };
+  const camImp = () => { const d = mobile() ? fitDist(4.9, 5.2) : fitDist(9.4, 3.9); return { p: v3(0, 1.4, d), l: v3(0, mobile() ? -1.2 : -0.75, 0) }; };
 
-  // Datos anclados (posición en el mundo y desplazamiento de la etiqueta en px)
-  const W = new THREE.Vector3();
-  const at = (o, x, y, z) => { o.updateMatrixWorld(true); return o.localToWorld(W.set(x, y, z)).toArray(); };
+  // Datos anclados a cada producto (coordenadas locales del modelo)
   const CO = [
-    { s: 0, w: at(tr, 0, 0.5, 0.75), off: [-230, -62], k: 'Primario', v: '120 V rms, 60 Hz' },
-    { s: 0, w: at(tr, 0, -0.35, 0.8), off: [-230, 62], k: 'Secundario', v: '15 V rms' },
-    { s: 0, w: at(tr, 1.45, 1.2, 0.4), off: [170, -49], k: 'Relación', v: '8 : 1' },
-    { s: 0, w: [3.25, A_SEC, 0], off: [160, 28], k: 'Pico del secundario', v: '21.21 V' },
-    { s: 1, w: at(br.g, 0, 1.15, 0), off: [170, -56], k: 'Salida +, pico', v: '19.81 V' },
-    { s: 1, w: at(br.g, -0.58, 0.58, 0), off: [-230, -49], k: 'Puente', v: '4 × 1N4001' },
-    { s: 1, w: at(br.g, -0.58, -0.58, 0), off: [-230, 56], k: 'Caída', v: '2 × 0.7 V' },
-    { s: 1, w: at(br.g, 1.15, 0, 0), off: [170, 49], k: 'Frecuencia de salida', v: '120 Hz' },
-    { s: 2, w: at(cp.g, 0, 1.0, 0), off: [-230, -49], k: 'C1', v: '3300 µF' },
-    { s: 2, w: [22.7, PEAK, 0], off: [170, -56], k: 'Rizo', v: '252.53 mVpp' },
-    { s: 2, w: at(cp.g, 0.68, -0.2, 0), off: [170, 28], k: 'Promedio', v: '19.65 V' },
-    { s: 2, w: at(cp.g, -0.68, -0.4, 0), off: [-230, 49], k: 'Valle', v: '19.48 V' },
-    { s: 3, w: at(rg.g, 0, 0.6, -0.3), off: [-230, -56], k: 'Referencia', v: '1.25 V' },
-    { s: 3, w: at(rg.g, 0, -0.3, 0), off: [-230, 49], k: 'R1 y R2', v: '240 Ω, 5 kΩ' },
-    { s: 3, w: [33.2, FLAT, 0], off: [160, -56], k: 'Rizo de salida', v: '33 µV' },
-    { s: 3, w: at(rg.g, -0.86, -0.6, -1.0), off: [170, 56], k: 'Calor, peor caso', v: '1.84 W' },
-    { s: 4, w: at(ld.g, 0, 0.75, 0), off: [170, -56], k: 'Carga', v: '100 Ω' },
-    { s: 4, w: [37.3, FLAT, 0], off: [-220, -56], k: 'Salida', v: '10 V' },
-    { s: 4, w: at(ld.g, 0.18, -1.0, 0), off: [170, 42], k: 'Corriente', v: '100 mA' },
-    { s: 4, w: [36.4, FLAT, 0], off: [-220, 56], k: 'Error en Proteus', v: '≤ 0.24 %' },
-    { s: 'i', w: [DX[0] + 1.9, FLAT, 0], off: [0, -50], k: 'Regulada', v: '10 V fijos', left: true },
-    { s: 'i', w: [DX[0] + 1.9, UN_Y, 0.6], off: [0, -50], k: 'Sin regular', v: 'Sube y baja', left: true, ev: true },
-    { s: 'c', w: [DX[0], UN_Y - 1.2, 0], off: [0, 22], k: 'El rizo se oye como zumbido', v: 'Amplificador' },
-    { s: 'c', w: [DX[1], UN_Y - 1.2, 0], off: [0, 22], k: 'Las variaciones causan fallas', v: 'Circuitos digitales' },
-    { s: 'c', w: [DX[2], UN_Y - 1.2, 0], off: [0, 22], k: 'Las lecturas salen erróneas', v: 'Medición' },
+    { s: 0, o: tr, l: [0, 0.5, 0.75], off: [-230, -60], k: 'Primario', v: '120 V rms, 60 Hz' },
+    { s: 0, o: tr, l: [0, -0.35, 0.8], off: [-230, 60], k: 'Secundario', v: '15 V rms' },
+    { s: 0, o: tr, l: [1.45, 1.2, 0.4], off: [180, -50], k: 'Relación', v: '8 : 1' },
+    { s: 0, o: tr, l: [1.45, -1.0, 0.4], off: [180, 50], k: 'Pico del secundario', v: '21.21 V' },
+    { s: 1, o: br.g, l: [0, 1.15, 0], off: [180, -50], k: 'Salida +, pico', v: '19.81 V' },
+    { s: 1, o: br.g, l: [-0.58, 0.58, 0], off: [-230, -50], k: 'Puente', v: '4 × 1N4001' },
+    { s: 1, o: br.g, l: [-0.58, -0.58, 0], off: [-230, 50], k: 'Caída', v: '2 × 0.7 V' },
+    { s: 1, o: br.g, l: [1.15, 0, 0], off: [180, 50], k: 'Frecuencia de salida', v: '120 Hz' },
+    { s: 2, o: cp.g, l: [0, 1.0, 0], off: [-230, -50], k: 'C1', v: '3300 µF' },
+    { s: 2, o: cp.g, l: [0.68, 0.6, 0], off: [180, -50], k: 'Rizo', v: '252.53 mVpp' },
+    { s: 2, o: cp.g, l: [0.68, -0.3, 0], off: [180, 50], k: 'Promedio', v: '19.65 V' },
+    { s: 2, o: cp.g, l: [-0.68, -0.4, 0], off: [-230, 50], k: 'Valle', v: '19.48 V' },
+    { s: 3, o: rg.g, l: [0, 0.6, -0.3], off: [-230, -50], k: 'Referencia', v: '1.25 V' },
+    { s: 3, o: rg.g, l: [0, -0.3, 0], off: [-230, 50], k: 'R1 y R2', v: '240 Ω, 5 kΩ' },
+    { s: 3, o: rg.g, l: [0.86, 1.0, -0.98], off: [180, -50], k: 'Rizo de salida', v: '33 µV' },
+    { s: 3, o: rg.g, l: [-0.86, -0.6, -1.0], off: [180, 50], k: 'Calor, peor caso', v: '1.84 W' },
+    { s: 4, o: rs.g, l: [-0.27, 0.34, 0], off: [-230, -50], k: 'Carga RL', v: '100 Ω' },
+    { s: 4, o: rs.g, l: [0.0, 0.34, 0], off: [180, -50], k: 'Bandas', v: 'marrón, negro, marrón' },
+    { s: 4, o: rs.g, l: [1.66, -1.0, 0], off: [180, 50], k: 'Corriente', v: '100 mA' },
+    { s: 4, o: rs.g, l: [-1.66, -1.0, 0], off: [-230, 50], k: 'Voltaje', v: '10 V' },
+    { s: 'i', w: [DXI[0] - 0.95, ROWS[0], 0], off: [-36, 0], k: 'Regulada', v: '10 V fijos' },
+    { s: 'i', w: [DXI[0] - 0.95, ROWS[1], 0], off: [-36, 0], k: 'Sin regular', v: 'Sube y baja', ev: true },
+    { s: 'c', w: [DXI[0], ROWS[1] - 1.15, 0], off: [0, 20], k: 'El rizo se oye como zumbido', v: 'Amplificador' },
+    { s: 'c', w: [DXI[1], ROWS[1] - 1.15, 0], off: [0, 20], k: 'Las variaciones causan fallas', v: 'Circuitos digitales' },
+    { s: 'c', w: [DXI[2], ROWS[1] - 1.15, 0], off: [0, 20], k: 'Las lecturas salen erróneas', v: 'Medición' },
   ];
 
-  const st = { m: 0, S: 0, imp: 0, draw: 0 };
-  const P = new THREE.Vector3(), L = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3();
-  function resize() {
-    renderer.setSize(innerWidth, innerHeight, false);
-    cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
-  }
+  const st = { m: 0, S: 0, imp: 0 };
+  const P = new THREE.Vector3(), L = new THREE.Vector3(), V = new THREE.Vector3();
+  function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
   resize();
   addEventListener('resize', resize);
 
   function render(t) {
-    const m = st.m;
-    // --- tubo: onda de la red (frase) → señal por etapas
-    sig.draw(st.draw);
-    if (st.draw > 0.001) {
-      const pts = sig.pts;
-      const n = sig.drawn;
-      for (let i = 0; i < n; i++) {
-        const s = i / (N - 1);
-        const x = XA + (XB - XA) * s;
-        const mi = m >= 1 ? 1 : m <= 0 ? 0 : ease(clamp(m * 1.7 - (1 - s) * 0.7));
-        const k = i * 3;
-        const y = wave(x, t);
-        if (mi >= 1) { pts[k] = x; pts[k + 1] = y; pts[k + 2] = 0; }
-        else {
-          const sx = -27 + 54 * s, sy = 2.2 * Math.sin(2 * Math.PI * (s * 3.4) - t * 1.3) - 0.6, sz = -3;
-          pts[k] = lerp(sx, x, mi); pts[k + 1] = lerp(sy, y, mi); pts[k + 2] = lerp(sz, 0, mi);
-        }
-      }
-      sig.build();
-    }
+    const { m, S, imp } = st;
+    const gP = ease(clamp((m - 0.84) / 0.16));
+    const lt = ease(clamp(S - 4));
+    const out = ease(clamp(imp * 1.6));
+    const slide = mobile() ? 4.2 : 7;
+    // --- productos: uno a la vez en el centro, luego todos en fila
+    prods.forEach((p, i) => {
+      const single = ease(clamp(1 - Math.abs(S - i) * 1.05));
+      const s = lerp(p.s * single, p.s * 0.6, lt) * gP * (1 - out);
+      p.piv.visible = s > 0.004;
+      if (!p.piv.visible) return;
+      p.piv.scale.setScalar(s);
+      p.piv.position.set(lerp((i - S) * slide, LX[i], lt), lerp(p.y, 0.1, lt), lerp(-Math.abs(i - S) * 2.5, 0, lt));
+      p.piv.rotation.y = p.base + (i - S) * 1.3 * (1 - lt) + 0.28 * Math.sin(t * 0.45 + i * 1.7);
+    });
 
-    // --- señal sin regular y aparatos de importancia
-    const gU = ease(clamp((st.imp - 0.62) / 0.38));
-    un.visible = gU > 0.01;
-    if (gU > 0.01) {
-      const up = un.pts;
-      for (let i = 0; i < NU; i++) {
-        const x = XU0 + (XU1 - XU0) * i / (NU - 1), k = i * 3;
-        up[k] = x; up[k + 1] = lerp(FLAT, unreg(x, t), gU); up[k + 2] = lerp(0, 0.6, gU);
-      }
-      un.build();
-    }
-    const gD = ease(clamp((st.imp - 0.78) / 0.22));
+    // --- puente: diodos que conducen y partículas de corriente
+    const pos = Math.sin(2 * Math.PI * t * 0.45) >= 0;
+    br.a.forEach((mt) => (mt.emissiveIntensity = pos ? 2.6 : 0));
+    br.b.forEach((mt) => (mt.emissiveIntensity = pos ? 0 : 2.6));
+    const paths = pos ? br.pA : br.pB, bOn = prods[1].piv.visible;
+    br.dots.forEach((d, i) => {
+      d.visible = bOn; if (!bOn) return;
+      const [a, b] = paths[i % 2], u = frac(t * 1.3 + Math.floor(i / 2) / 3);
+      d.position.set(lerp(a[0], b[0], u), lerp(a[1], b[1], u), 0.24);
+    });
+    // --- capacitor: anillo que se enciende en cada carga (dos por ciclo)
+    const cph = frac(t * 0.9);
+    cp.ringMat.opacity = cph < 0.12 ? 1 : Math.max(0, cp.ringMat.opacity - 0.05);
+    // --- regulador: calor
+    rg.heatMat.emissiveIntensity = clamp(1 - Math.abs(S - 3) * 1.2) * (0.06 + 0.04 * Math.sin(t * 2.4));
+    // --- resistencia: corriente constante por los terminales
+    rs.dots.forEach((d, i) => {
+      const u = frac(t * 0.5 + i / 4), x = lerp(-1.66, 1.66, u);
+      d.position.set(x, Math.abs(x) > 1.0 ? 0 : 0.36, 0.06);
+    });
+
+    // --- importancia
+    const gD = ease(clamp((imp - 0.72) / 0.28));
     devParts.forEach((o) => { o.scale.setScalar(Math.max(0.0001, 1.05 * gD)); o.visible = gD > 0.003; });
     if (gD > 0.003) {
+      const [e1, e2] = evState(t);
       devs.forEach((d) => {
         const bad = d.row === 1;
-        const [e1, e2] = bad ? evState(DX[0], t) : [0, 0];
-        // parlante: música tranquila contra zumbido de 120 Hz
         d.sp.cone.position.z = 0.48 + (bad ? 0.03 * Math.sin(t * 52) * (1 + 1.6 * e2) + 0.03 * Math.sin(t * 3) : 0.035 * Math.sin(t * 3.1) * Math.sin(t * 0.7));
         d.sp.rings.forEach((r, i) => {
           if (!bad) { r.material.opacity = 0; return; }
           const u = frac(t * 0.9 + i / 3);
-          r.scale.setScalar(1 + u * 1.6); r.position.z = 0.62 + u * 0.6;
-          r.material.opacity = (1 - u) * 0.8;
+          r.scale.setScalar(1 + u * 1.6); r.position.z = 0.62 + u * 0.6; r.material.opacity = (1 - u) * 0.8;
         });
-        // chip: LED fijo contra parpadeo y errores
-        const [f1, f2] = bad ? evState(DX[1], t) : [0, 0];
-        const glitch = bad && (Math.sin(t * 17.3) * Math.sin(t * 5.1) > 0.35 - 0.6 * (f1 + f2));
+        const glitch = bad && (Math.sin(t * 17.3) * Math.sin(t * 5.1) > 0.35 - 0.6 * (e1 + e2));
         d.ch.ledMat.color.setHex(glitch ? 0xff5a1f : 0x3b55ff);
         d.ch.halo.material.opacity = glitch ? 0.25 : 0.8;
-        d.ch.g.position.x = DX[1] + (glitch ? 0.03 * Math.sin(t * 90) : 0);
-        // medidor: aguja quieta contra aguja que tiembla
-        const [h1, h2] = bad ? evState(DX[2], t) : [0, 0];
-        d.mt.pivot.rotation.z = bad ? 0.22 * Math.sin(t * 2.3) + 0.09 * Math.sin(t * 7.7) + 0.5 * h1 + 0.35 * h2 : 0;
+        d.ch.g.position.x = DXI[1] + (glitch ? 0.03 * Math.sin(t * 90) : 0);
+        d.mt.pivot.rotation.z = bad ? 0.22 * Math.sin(t * 2.3) + 0.09 * Math.sin(t * 7.7) + 0.5 * e1 + 0.35 * e2 : 0;
         d.mt.needle.material.color.setHex(bad ? 0xff5a1f : 0x3b55ff);
+        [d.sp.g, d.ch.g, d.mt.g].forEach((o, i) => (o.rotation.y = 0.18 * Math.sin(t * 0.4 + i)));
       });
     }
+    ground.position.y = lerp(lerp(-1.75, -0.55, lt), -2.75, ease(clamp((imp - 0.5) / 0.5)));
 
-    // --- detalles vivos de la teoría
-    const pos = sinAt(XC[1], t) >= 0;
-    br.a.forEach((mt) => (mt.emissiveIntensity = pos ? 2.6 : 0));
-    br.b.forEach((mt) => (mt.emissiveIntensity = pos ? 0 : 2.6));
-    const bridgeOn = Math.abs(st.S - 1) < 0.75 && m > 0.95 && st.imp < 0.3;
-    const paths = pos ? br.pA : br.pB;
-    br.dots.forEach((d, i) => {
-      d.visible = bridgeOn;
-      if (!bridgeOn) return;
-      const [a, b] = paths[i % 2], u = frac(t * 1.3 + Math.floor(i / 2) / 3);
-      d.position.set(lerp(a[0], b[0], u), lerp(a[1], b[1], u), 0.24);
-    });
-    cp.ringMat.opacity = charging(XC[2] + 0.4, t) ? 1 : Math.max(0, cp.ringMat.opacity - 0.06);
-    const heat = clamp(1 - Math.abs(st.S - 3) * 0.9) * (m > 0.9 ? 1 : 0);
-    rg.heatMat.emissiveIntensity = heat * (0.16 + 0.08 * Math.sin(t * 2.4));
-    ld.halo.material.opacity = 0.75 + 0.05 * Math.sin(t * 1.3);
-    const gP = ease(clamp((m - 0.84) / 0.16));
-    parts.forEach(([o, s0]) => { o.scale.setScalar(Math.max(0.0001, s0 * gP)); o.visible = gP > 0.002; });
-
-    // --- cámara
-    const H = heroCam();
-    const S = st.S, k = Math.min(4, Math.floor(S)), e = ease(clamp(S - k));
-    const c0 = stageCam(k), c1 = stageCam(k + 1);
-    A.lerpVectors(c0.p, c1.p, e); B.lerpVectors(c0.l, c1.l, e);
-    const me = ease(clamp(m));
-    P.lerpVectors(H.p, A, me); L.lerpVectors(H.l, B, me);
-    if (st.imp > 0) { const I = impCam(), ie = ease(st.imp); P.lerp(I.p, ie); L.lerp(I.l, ie); }
-    P.x += Math.sin(t * 0.35) * 0.15; P.y += Math.sin(t * 0.27) * 0.1;
+    // --- cámara: producto → vitrina → importancia
+    const A = camSingle(), B = camLine(), C = camImp();
+    P.lerpVectors(A.p, B.p, lt); L.lerpVectors(A.l, B.l, lt);
+    const ie = ease(imp); P.lerp(C.p, ie); L.lerp(C.l, ie);
+    P.x += Math.sin(t * 0.35) * 0.12; P.y += Math.sin(t * 0.27) * 0.08;
     cam.position.copy(P); cam.lookAt(L);
-    key.position.set(L.x + 4, 9, 6); key.target.position.copy(L);
-    const ext = lerp(9, 30, clamp(clamp(S - 4) * me + st.imp));
+    key.target.position.copy(L); key.position.set(L.x + 3, 10, 6);
+    const ext = lerp(6, 15, clamp(lt + ie));
     sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix();
+    scene.updateMatrixWorld();
     renderer.render(scene, cam);
   }
 
-  const V = new THREE.Vector3();
   return {
     st, render, CO, eventAt,
-    project(w) { V.fromArray(w).project(cam); return [(V.x + 1) / 2 * innerWidth, (1 - V.y) / 2 * innerHeight, V.z]; },
+    project(c) {
+      if (c.o) c.o.localToWorld(V.set(c.l[0], c.l[1], c.l[2])); else V.fromArray(c.w);
+      V.project(cam);
+      return [(V.x + 1) / 2 * innerWidth, (1 - V.y) / 2 * innerHeight, V.z];
+    },
   };
 }
 
@@ -733,7 +657,7 @@ if (gl) {
 function placeCallouts(S, m, imp, t) {
   const vw = innerWidth, vh = innerHeight, sc = mobile() ? 0.42 : 1;
   const inTheory = clamp((m - 0.85) / 0.15) * (1 - clamp(imp * 3));
-  const hb = $('.t-head').getBoundingClientRect().bottom, sb = mobile() ? $('#stages').getBoundingClientRect().top : vh * 0.66;
+  const hb = $('.t-head').getBoundingClientRect().bottom, sb = mobile() ? Math.min($('#stages').getBoundingClientRect().top, sigEl ? sigEl.getBoundingClientRect().top : vh) : vh * 0.66;
   const band = [hb + 34, Math.max(hb + 60, sb - 30)];
   cos.forEach((c) => {
     let w;
@@ -744,15 +668,17 @@ function placeCallouts(S, m, imp, t) {
       return;
     }
     c.w0 = w;
-    const [sx, sy] = gl.project(c.w);
+    const [sx, sy] = gl.project(c);
     let ox = c.off[0] * sc, oy = c.off[1] * (mobile() ? 0.6 : 1);
     const width = c.el.offsetWidth;
     let lx = sx + ox, ly = sy + oy, tx;
-    if (mobile() && typeof c.s === 'number') {
+    if (mobile() && c.s === 'i') { lx = 14; ly = sy - 74; tx = '0'; }
+    else if (mobile() && typeof c.s === 'number') {
       // en celular cada dato va a una esquina fija de la zona libre
       if (c.rank === 1) { lx = vw - 16; ly = band[0] + 6; tx = '-100%'; } else { lx = 16; ly = band[1] - 4; tx = '0'; }
     } else if (c.s === 'c') tx = '-50%';
     else if (c.left) { tx = '0'; lx = sx; }
+    else if (c.s === 'i') tx = '-100%';
     else {
       if (ox > 0 && lx + width > vw - 10) { ox = -Math.abs(ox); lx = sx + ox; }
       if (ox < 0 && lx - width < 10) { ox = Math.abs(ox); lx = sx + ox; }
@@ -771,7 +697,7 @@ function placeCallouts(S, m, imp, t) {
       c.ring.setAttribute('r', (6 + 3 * Math.sin(t * 3)).toFixed(2));
       c.line.style.opacity = (w * 0.7).toFixed(3); c.dot.style.opacity = w.toFixed(3); c.ring.style.opacity = (w * 0.6).toFixed(3);
     }
-    if (c.evEl) c.evEl.textContent = gl.eventAt(66, t);
+    if (c.evEl) c.evEl.textContent = gl.eventAt(t);
   });
 }
 
@@ -783,7 +709,35 @@ function theoryS() {
   return k + smooth(clamp((f - 0.28) / 0.5));
 }
 
-let S = 0, m = 0, imp = 0, draw = 0, lastK = -1;
+let S = 0, m = 0, imp = 0, lastK = -1;
+
+// gráfico de entrada y salida de la etapa activa
+const sigEl = $('#sig'), sigIn = $('#sig-in'), sigOut = $('#sig-out');
+const F2 = (() => {
+  const s = (tt) => Math.sin(2 * Math.PI * tt);
+  const rect = (tt) => Math.max(0, A_SEC * Math.abs(s(tt)) - DROP);
+  const filt = (tt) => Math.max(rect(tt), PEAK - RIP * frac(2 * tt - 0.5));
+  return [(tt) => A_PRI * s(tt), (tt) => A_SEC * s(tt), rect, filt, () => FLAT, () => FLAT];
+})();
+function sigDraw(Sv, mv, t) {
+  if (!sigEl) return;
+  const a = clamp((mv - 0.9) / 0.1) * (1 - clamp((Sv - 4.3) / 0.4));
+  sigEl.style.opacity = a.toFixed(3);
+  sigEl.style.visibility = a > 0.01 ? 'visible' : 'hidden';
+  if (a < 0.01) return;
+  const k = Math.min(3, Math.floor(Sv)), e = smooth(clamp(Sv - k));
+  const path = (off) => {
+    let d = '';
+    for (let i = 0; i <= 160; i++) {
+      const u = i / 160, tt = t * 0.45 - u * 3;
+      const v = lerp(F2[k + off](tt), F2[k + 1 + off](tt), e);
+      d += (i ? 'L' : 'M') + (u * 400).toFixed(1) + ' ' + (60 - v * 32).toFixed(1);
+    }
+    return d;
+  };
+  sigIn.setAttribute('d', path(0));
+  sigOut.setAttribute('d', path(1));
+}
 function updateDom(Sv) {
   for (let i = 0; i < NSTEP; i++) {
     const a = clamp(1 - Math.abs(Sv - i) * 2.2), y = (i - Sv) * 30;
@@ -809,17 +763,15 @@ function frame(now) {
   last = now;
   if (!REDUCE) T += dt;
   const vh = innerHeight;
-  const tr = theory.getBoundingClientRect(), ir = impA.getBoundingClientRect(), nr = intro.getBoundingClientRect();
+  const tr = theory.getBoundingClientRect(), ir = impA.getBoundingClientRect();
   const mT = clamp(1 - tr.top / vh);
   const sT = theoryS();
   const iT = clamp(1 - ir.top / vh);
-  const dT = clamp((vh - nr.top) / (vh * 0.9));
   const k = REDUCE || NOLENIS ? 1 : 1 - Math.exp(-rdt * 7);
-  m += (mT - m) * k; S += (sT - S) * k; imp += (iT - imp) * k; draw += (dT - draw) * k;
+  m += (mT - m) * k; S += (sT - S) * k; imp += (iT - imp) * k;
   if (Math.abs(mT - m) < 1e-4) m = mT;
   if (Math.abs(sT - S) < 1e-4) S = sT;
   if (Math.abs(iT - imp) < 1e-4) imp = iT;
-  if (Math.abs(dT - draw) < 1e-4) draw = dT;
 
   updateDom(S);
   const showMain = ir.bottom > 0;
@@ -827,7 +779,8 @@ function frame(now) {
     $('#gl').style.visibility = showMain ? 'visible' : 'hidden';
     coLayer.style.visibility = showMain ? 'visible' : 'hidden';
     if (showMain) {
-      Object.assign(gl.st, { m, S, imp, draw: ease(draw) });
+      Object.assign(gl.st, { m, S, imp });
+      sigDraw(S, m, T);
       gl.render(T);
       placeCallouts(S, m, imp, T);
     }
