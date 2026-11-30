@@ -276,20 +276,6 @@ function mainScene() {
   prods.forEach((p) => { p.piv = new THREE.Group(); p.piv.add(p.o); scene.add(p.piv); });
   const LX = mobile() ? [-5.2, -2.6, 0, 2.6, 5.2] : [-8.4, -4.2, 0, 4.2, 8.4];
 
-  // Importancia: los mismos aparatos con señal regulada (arriba) y sin regular (abajo)
-  const DXI = mobile() ? [-3.1, 0, 3.1] : [-5.2, 0, 5.2], ROWS = [1.05, -1.75];
-  const devs = ROWS.map((y, row) => {
-    const sp = makeSpeaker(M), ch = makeChip(M), mt = makeMeter(M);
-    [sp.g, ch.g, mt.g].forEach((o, i) => { o.position.set(DXI[i], y, 0); scene.add(o); });
-    return { sp, ch, mt, row };
-  });
-  const devParts = devs.flatMap((d) => [d.sp.g, d.ch.g, d.mt.g]);
-  const CYC = 13;
-  const EV = [{ a: 2.5, b: 6, s: 'La red baja' }, { a: 8, b: 11.8, s: 'La carga pide más corriente' }];
-  const edge = (c, a, b) => smooth(clamp((c - a) / 0.6)) * (1 - smooth(clamp((c - b) / 0.6)));
-  function evState(t) { const c = frac(t / CYC) * CYC; return [edge(c, EV[0].a, EV[0].b), edge(c, EV[1].a, EV[1].b), c]; }
-  function eventAt(t) { const c = evState(t)[2]; const e = EV.find((v) => c > v.a + 0.3 && c < v.b + 0.3); return e ? e.s : ''; }
-
   // Cámara
   const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
   function fitDist(halfW, halfH) {
@@ -298,7 +284,6 @@ function mainScene() {
   }
   const camSingle = () => { const d = mobile() ? fitDist(3.2, 5.2) : fitDist(7.2, 4.2); return { p: v3(0, 1.4, d), l: v3(0, mobile() ? -1.0 : -0.05, 0) }; };
   const camLine = () => { const d = mobile() ? fitDist(6.6, 5) : fitDist(11.5, 3.6); return { p: v3(0, 2.6, d), l: v3(0, mobile() ? 1.2 : -0.7, 0) }; };
-  const camImp = () => { const d = mobile() ? fitDist(4.9, 5.2) : fitDist(9.4, 3.9); return { p: v3(0, 1.4, d), l: v3(0, mobile() ? -1.2 : -0.75, 0) }; };
 
   // Datos anclados a cada producto (coordenadas locales del modelo)
   const CO = [
@@ -322,24 +307,19 @@ function mainScene() {
     { s: 4, o: rs.g, l: [0.0, 0.34, 0], off: [180, -50], k: 'Bandas', v: 'marrón, negro, marrón' },
     { s: 4, o: rs.g, l: [1.66, -1.0, 0], off: [180, 50], k: 'Corriente', v: '100 mA' },
     { s: 4, o: rs.g, l: [-1.66, -1.0, 0], off: [-230, 50], k: 'Voltaje', v: '10 V' },
-    { s: 'i', w: [DXI[0] - 0.95, ROWS[0], 0], off: [-36, 0], k: 'Regulada', v: '10 V fijos' },
-    { s: 'i', w: [DXI[0] - 0.95, ROWS[1], 0], off: [-36, 0], k: 'Sin regular', v: 'Sube y baja', ev: true },
-    { s: 'c', w: [DXI[0], ROWS[1] - 1.15, 0], off: [0, 20], k: 'El rizo se oye como zumbido', v: 'Amplificador' },
-    { s: 'c', w: [DXI[1], ROWS[1] - 1.15, 0], off: [0, 20], k: 'Las variaciones causan fallas', v: 'Circuitos digitales' },
-    { s: 'c', w: [DXI[2], ROWS[1] - 1.15, 0], off: [0, 20], k: 'Las lecturas salen erróneas', v: 'Medición' },
   ];
 
-  const st = { m: 0, S: 0, imp: 0 };
+  const st = { m: 0, S: 0, exit: 0 };
   const P = new THREE.Vector3(), L = new THREE.Vector3(), V = new THREE.Vector3();
   function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
   resize();
   addEventListener('resize', resize);
 
   function render(t) {
-    const { m, S, imp } = st;
+    const { m, S, exit } = st;
     const gP = ease(clamp((m - 0.84) / 0.16));
     const lt = ease(clamp(S - 4));
-    const lift = ease(clamp(imp * 1.25)) * 10, out = ease(clamp((imp - 0.6) / 0.4));
+    const lift = exit * 9, out = 0;
     const slide = mobile() ? 4.2 : 7;
     // --- productos: uno a la vez en el centro, luego todos en fila
     prods.forEach((p, i) => {
@@ -373,45 +353,22 @@ function mainScene() {
       d.position.set(x, Math.abs(x) > 1.0 ? 0 : 0.36, 0.06);
     });
 
-    // --- importancia
-    const gD = ease(clamp((imp - 0.4) / 0.6)), drop = (1 - gD) * 9;
-    devs.forEach((d) => [d.sp.g, d.ch.g, d.mt.g].forEach((o) => { o.position.y = ROWS[d.row] - drop; o.scale.setScalar(1.05); o.visible = gD > 0.002; }));
-    if (gD > 0.002) {
-      const [e1, e2] = evState(t);
-      devs.forEach((d) => {
-        const bad = d.row === 1;
-        d.sp.cone.position.z = 0.48 + (bad ? 0.03 * Math.sin(t * 52) * (1 + 1.6 * e2) + 0.03 * Math.sin(t * 3) : 0.035 * Math.sin(t * 3.1) * Math.sin(t * 0.7));
-        d.sp.rings.forEach((r, i) => {
-          if (!bad) { r.material.opacity = 0; return; }
-          const u = frac(t * 0.9 + i / 3);
-          r.scale.setScalar(1 + u * 1.6); r.position.z = 0.62 + u * 0.6; r.material.opacity = (1 - u) * 0.8;
-        });
-        const glitch = bad && (Math.sin(t * 17.3) * Math.sin(t * 5.1) > 0.35 - 0.6 * (e1 + e2));
-        d.ch.ledMat.color.setHex(glitch ? 0xff5a1f : 0x3b55ff);
-        d.ch.halo.material.opacity = glitch ? 0.25 : 0.8;
-        d.ch.g.position.x = DXI[1] + (glitch ? 0.03 * Math.sin(t * 90) : 0);
-        d.mt.pivot.rotation.z = bad ? 0.22 * Math.sin(t * 2.3) + 0.09 * Math.sin(t * 7.7) + 0.5 * e1 + 0.35 * e2 : 0;
-        d.mt.needle.material.color.setHex(bad ? 0xff5a1f : 0x3b55ff);
-        [d.sp.g, d.ch.g, d.mt.g].forEach((o, i) => (o.rotation.y = 0.18 * Math.sin(t * 0.4 + i)));
-      });
-    }
-    ground.position.y = lerp(lerp(-1.75, -0.55, lt), -2.75, ease(clamp((imp - 0.5) / 0.5)));
+    ground.position.y = lerp(-1.75, -0.55, lt) + lift;
 
-    // --- cámara: producto → vitrina → importancia
-    const A = camSingle(), B = camLine(), C = camImp();
+    // --- cámara: producto → vitrina
+    const A = camSingle(), B = camLine();
     P.lerpVectors(A.p, B.p, lt); L.lerpVectors(A.l, B.l, lt);
-    const ie = ease(imp); P.lerp(C.p, ie); L.lerp(C.l, ie);
     P.x += Math.sin(t * 0.35) * 0.12; P.y += Math.sin(t * 0.27) * 0.08;
     cam.position.copy(P); cam.lookAt(L);
     key.target.position.copy(L); key.position.set(L.x + 3, 10, 6);
-    const ext = lerp(6, 15, clamp(lt + ie));
+    const ext = lerp(6, 15, lt);
     sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix();
     scene.updateMatrixWorld();
     renderer.render(scene, cam);
   }
 
   return {
-    st, render, CO, eventAt,
+    st, render, CO,
     project(c) {
       if (c.o) c.o.localToWorld(V.set(c.l[0], c.l[1], c.l[2])); else V.fromArray(c.w);
       V.project(cam);
@@ -542,7 +499,7 @@ function typeFx() {
     $('#inicio').addEventListener('pointerleave', () => { px = py = -1e4; if (!raf) raf = requestAnimationFrame(apply); });
   }
   // frases que se llenan palabra por palabra con el scroll
-  [['#statement', '#intro', 'top 65%', 'top -55%'], ['#imp-end', '.imp-a', 'top -20%', 'bottom bottom']].forEach(([sel, trig, start, end]) => {
+  [['#statement', '#intro', 'top 65%', 'top -55%']].forEach(([sel, trig, start, end]) => {
     const el = $(sel); if (!el) return;
     const ws = splitWords(el);
     if (!HAS_GSAP || REDUCE) { ws.forEach((w) => (w.style.opacity = 1)); return; }
@@ -597,6 +554,171 @@ function glyph(loops) {
       scramble(rv, s ? '1.25 a 15 V' : '120 V');
     }
   } });
+}
+
+// ============================================================ Importancia: osciloscopio y efectos (gráficos propios)
+const ICYC = 14;
+const IEV = [{ a: 2.5, b: 6.2, s: 'La red baja' }, { a: 8.6, b: 12.2, s: 'La carga pide más corriente' }];
+const iedge = (c, a, b) => smooth(clamp((c - a) / 0.6)) * (1 - smooth(clamp((c - b) / 0.6)));
+function iev(tau) { const c = frac(tau / ICYC) * ICYC; return [iedge(c, IEV[0].a, IEV[0].b), iedge(c, IEV[1].a, IEV[1].b), c]; }
+function unregV(tau) {
+  const [e1, e2] = iev(tau);
+  return 19.65 * lerp(1, 0.9, e1) - 1.4 * e2 - 0.45 * (1 + 1.6 * e2) * (frac(tau * 3.2) - 0.5);
+}
+// Un campo de columnas: la altura es el voltaje. Sin regular sube, baja y tiembla (naranja);
+// el LM317 baja al centro y, al aterrizar, el orden se expande en onda: todas quedan en 10 V (azul).
+function impScene() {
+  const canvas = $('#imp-gl'), stick = $('#imp-stick'), pin = $('#imp-pin');
+  if (!canvas || document.documentElement.classList.contains('no-gl')) return null;
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+  catch (e) { return null; }
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.6));
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0c0d12);
+  scene.fog = new THREE.Fog(0x0c0d12, 26, 52);
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 120);
+  const key = new THREE.DirectionalLight(0xffffff, 1.6);
+  key.position.set(-6, 14, 8); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 6;
+  Object.assign(key.shadow.camera, { left: -16, right: 16, top: 12, bottom: -12, near: 1, far: 40 });
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0x5a6cff, 1.8); rim.position.set(8, 4, -10); scene.add(rim);
+  const glow = new THREE.PointLight(0x4d63ff, 0, 14, 1.6); scene.add(glow);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ color: 0x111219, roughness: 0.9 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+  // columnas
+  const NX = mobile() ? 11 : 19, NZ = mobile() ? 11 : 9, GAP = mobile() ? 0.78 : 0.8;
+  const geo = new THREE.CylinderGeometry(0.17, 0.17, 1, 24); geo.translate(0, 0.5, 0);
+  const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, envMapIntensity: 0.5 });
+  const N = NX * NZ, bars = new THREE.InstancedMesh(geo, mat, N);
+  bars.castShadow = true; bars.receiveShadow = true; scene.add(bars);
+  const cells = [];
+  for (let iz = 0; iz < NZ; iz++) for (let ix = 0; ix < NX; ix++) {
+    const x = (ix - (NX - 1) / 2) * GAP, z = (iz - (NZ - 1) / 2) * GAP;
+    cells.push({ x, z, d: Math.hypot(x, z), ph: Math.sin(ix * 12.9898 + iz * 78.233) * 43758.5453 % 1 });
+  }
+  const maxD = Math.max(...cells.map((c) => c.d));
+  const WHITE = new THREE.Color(0xffffff), HOT = new THREE.Color(0xff5a1f), COOL = new THREE.Color(0x4d63ff), C = new THREE.Color(), O = new THREE.Object3D();
+  const hv = (v) => 0.5 + (v - 9) * 0.19; // altura de la columna según el voltaje
+
+  // el regulador
+  const M = materials();
+  const rg = makeRegulator(M);
+  const reg = new THREE.Group(); reg.add(rg.g); rg.g.position.set(0, 1.2, 0.5); scene.add(reg);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x4d63ff, transparent: true, opacity: 0, depthWrite: false });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; scene.add(ring);
+
+  function resize() {
+    const r = stick.getBoundingClientRect();
+    renderer.setSize(r.width, r.height, false);
+    cam.aspect = r.width / Math.max(1, r.height); cam.updateProjectionMatrix();
+  }
+  resize();
+  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(stick); else addEventListener('resize', resize);
+  let mx = 0, tx = 0;
+  addEventListener('pointermove', (e) => { tx = e.clientX / innerWidth - 0.5; }, { passive: true });
+
+  const els = { u: $('#imp-u'), ev: $('#imp-ev'), ru: $('#imp-ru'), rr: $('#imp-rr'), rrb: $('#imp-rr b'), fx: $('#imp-fx'), end: $('#imp-end'), flash: $('#imp-flash') };
+  // textos: la frase de arriba entra letra por letra; la final se arma con el scroll
+  const leadCh = splitChars($('#imp-lead')), endCh = splitChars(els.end);
+  if (HAS_GSAP && !REDUCE) {
+    G.set(leadCh, { opacity: 0, yPercent: 60 });
+    ST.create({ trigger: pin, start: 'top 55%', once: true, onEnter: () => G.to(leadCh, { opacity: 1, yPercent: 0, duration: 0.8, ease: 'expo.out', stagger: 0.012 }) });
+  }
+  let acc = 0, hitT = -1, lastPh3 = -1;
+  return {
+    progress() { const r = pin.getBoundingClientRect(); return clamp(-r.top / Math.max(1, pin.offsetHeight - innerHeight)); },
+    visible() { const r = pin.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; },
+    render(t, dt, p) {
+      const rise = ease(clamp(p / 0.12 + 0.35));                 // las columnas crecen al entrar
+      const land = clamp((p - 0.3) / 0.22);                      // el regulador baja
+      const L = ease(land);
+      const front = clamp((p - 0.5) / 0.26) * (maxD + 2.5);      // frente de la onda de orden
+      // columnas
+      for (let i = 0; i < N; i++) {
+        const c = cells[i];
+        const tau = t * 0.9 - c.x * 0.45 + c.z * 0.12;
+        const vu = unregV(tau) + 1.5 * Math.sin(2 * Math.PI * (t * 1.1 - c.x * 0.09 - c.z * 0.05)) + 0.6 * Math.sin(t * 5.3 + c.ph * 40) + 3 * Math.pow(Math.max(0, Math.sin(t * 2.7 + c.ph * 90)), 24);
+        const w = smooth(clamp((front - c.d) / 1.4));
+        const kick = front > 0 ? Math.exp(-Math.pow((front - c.d) / 0.7, 2)) * (1 - clamp(p - 0.76) * 4) : 0;
+        const hole = smooth(clamp((c.d - 1.3) / 0.8));
+        const shrink = lerp(1, hole, L);
+        const h = Math.max(0.02, (hv(lerp(vu, 10, w)) + kick * 0.7) * rise * shrink);
+        O.position.set(c.x, 0, c.z); O.scale.set(1, h, 1); O.updateMatrix();
+        bars.setMatrixAt(i, O.matrix);
+        C.copy(HOT).lerp(COOL, w).multiplyScalar(lerp(0.62 + 0.38 * Math.max(0, Math.sin(t * 9 + c.ph * 30)), 1, w)).lerp(WHITE, kick * 0.75);
+        bars.setColorAt(i, C);
+      }
+      bars.instanceMatrix.needsUpdate = true; bars.instanceColor.needsUpdate = true;
+      // regulador: baja girando y se asienta en el centro
+      reg.visible = land > 0.001;
+      reg.position.set(0, 1.6 * Math.sin(Math.PI * L) * (1 - L) + lerp(0.6, 0, L), lerp(-7, 0, L));
+      reg.rotation.y = lerp(2.6, -0.42, L) + 0.12 * Math.sin(t * 0.5) * L;
+      reg.scale.setScalar(1.15 * ease(clamp(land * 2.2)));
+      rg.heatMat.emissiveIntensity = 0;
+      if (land >= 1 && hitT < 0) hitT = t;
+      if (land < 0.9) hitT = -1;
+      const hit = hitT < 0 || REDUCE ? 0 : Math.exp(-(t - hitT) * 4);
+      glow.position.set(0, 1.8, 1.6); glow.intensity = 14 * smooth(clamp((p - 0.5) / 0.1)) + 60 * hit;
+      els.flash.style.opacity = (0.55 * hit).toFixed(3);
+      stick.classList.toggle('reg', land >= 1);
+      const rp = clamp((p - 0.5) / 0.26);
+      ring.scale.setScalar(0.5 + front); ringMat.opacity = rp > 0 && rp < 1 ? 0.8 * (1 - rp) : 0;
+      // cámara
+      mx += (tx - mx) * 0.04;
+      const mob = mobile(), orb = lerp(-0.35, 0.3, p) + mx * 0.25;
+      const R = mob ? 22 : 18, Y = lerp(mob ? 13 : 9, mob ? 11 : 6.8, p);
+      cam.position.set(Math.sin(orb) * R + Math.sin(t * 61) * 0.35 * hit, Y + Math.sin(t * 47) * 0.3 * hit, Math.cos(orb) * R);
+      cam.lookAt(0, mob ? 0.2 : 0.8, 0);
+      renderer.render(scene, cam);
+
+      // texto, por fases
+      const ph2 = smooth(clamp((p - 0.52) / 0.12)), ph3 = smooth(clamp((p - 0.8) / 0.1));
+      els.ru.style.opacity = (1 - ph2).toFixed(3); els.ru.style.transform = `translateY(${(-24 * ph2).toFixed(1)}px)`;
+      els.rr.style.opacity = (ph2 * (1 - ph3)).toFixed(3); els.rr.style.transform = `translateY(${(24 * (1 - ph2) - 24 * ph3).toFixed(1)}px)`;
+      els.fx.style.opacity = (1 - ph2).toFixed(3);
+      els.rrb.style.transform = `scale(${(1 + 0.18 * hit).toFixed(3)})`;
+      if (Math.abs(ph3 - lastPh3) > 0.002) {
+        lastPh3 = ph3;
+        els.end.style.opacity = ph3 > 0 ? 1 : 0;
+        const n = endCh.length;
+        endCh.forEach((ch, i) => {
+          const q = ease(clamp(ph3 * 1.8 - (i / n) * 0.8));
+          ch.style.opacity = q.toFixed(3);
+          ch.style.transform = `translateY(${(70 * (1 - q)).toFixed(1)}%) rotateX(${(-80 * (1 - q)).toFixed(1)}deg)`;
+        });
+      }
+      acc += dt;
+      if (acc > 0.14 || REDUCE) {
+        acc = 0;
+        els.u.textContent = unregV(t * 0.9).toFixed(2) + ' V';
+        const cc = iev(t * 0.9)[2], e = IEV.find((v) => cc > v.a + 0.3 && cc < v.b + 0.3);
+        els.ev.textContent = e ? e.s : 'Rizo del filtro';
+      }
+    },
+  };
+}
+
+// ============================================================ Transiciones entre zonas (cada una distinta)
+function zoneFx() {
+  if (!HAS_GSAP || REDUCE) return;
+  // portada: el marco se recoge al salir
+  G.to('#hero-frame', { scale: 0.9, borderRadius: 56, ease: 'none', scrollTrigger: { trigger: '#inicio', start: 'top top', end: 'bottom top', scrub: true } });
+  // importancia: telón oscuro que sube con esquinas redondeadas
+  G.fromTo('#importancia', { clipPath: 'inset(140px 4% 0px 4% round 56px)' }, { clipPath: 'inset(0% 0% 0% 0% round 0px)', ease: 'none', scrollTrigger: { trigger: '#importancia', start: 'top bottom', end: 'top 15%', scrub: true } });
+  G.to('#scene', { scale: 0.94, opacity: 0.35, ease: 'none', scrollTrigger: { trigger: '#importancia', start: 'top bottom', end: 'top top', scrub: true } });
+  // tarjetas: entran girando desde abajo
+  G.from('.imp-b .card', { y: 160, rotateX: -32, opacity: 0, transformOrigin: '50% 100%', duration: 1.3, ease: 'expo.out', stagger: 0.14, scrollTrigger: { trigger: '.imp-b', start: 'top 88%' } });
+  // aplicaciones: se abre como un círculo que crece
+  G.fromTo('#aplicaciones', { clipPath: 'circle(10% at 50% 0%)' }, { clipPath: 'circle(150% at 50% 0%)', ease: 'none', scrollTrigger: { trigger: '#aplicaciones', start: 'top bottom', end: 'top top', scrub: true } });
+  // cierre: sube y se asienta
+  G.from('.end-in > *', { y: 90, opacity: 0, duration: 1.2, ease: 'expo.out', stagger: 0.1, scrollTrigger: { trigger: '.end', start: 'top 75%' } });
 }
 
 // ============================================================ Partes 2D
@@ -677,8 +799,9 @@ loops.forEach((l) => {
 
 const gl = mainScene();
 const hero = gl ? heroScene() : null;
+const impS = gl ? impScene() : null;
 
-const theory = $('#teoria'), scene = $('#scene'), impA = $('.imp-a'), heroEl = $('#inicio'), intro = $('#intro');
+const theory = $('#teoria'), scene = $('#scene'), heroEl = $('#inicio'), intro = $('#intro');
 const sts = $$('#stages .st'), chips = $$('#chain li'), bars = $('#bars'), hint = $('#hint');
 const NSTEP = 6;
 
@@ -809,10 +932,10 @@ function frame(now) {
   last = now;
   if (!REDUCE) T += dt;
   const vh = innerHeight;
-  const tr = theory.getBoundingClientRect(), ir = impA.getBoundingClientRect();
+  const tr = theory.getBoundingClientRect();
   const mT = clamp(1 - tr.top / vh);
   const sT = theoryS();
-  const iT = clamp(1 - ir.top / vh);
+  const iT = clamp(1 - tr.bottom / vh);
   const k = REDUCE || NOLENIS ? 1 : 1 - Math.exp(-rdt * 7);
   m += (mT - m) * k; S += (sT - S) * k; imp += (iT - imp) * k;
   if (Math.abs(mT - m) < 1e-4) m = mT;
@@ -820,12 +943,12 @@ function frame(now) {
   if (Math.abs(iT - imp) < 1e-4) imp = iT;
 
   updateDom(S);
-  const showMain = ir.bottom > 0;
+  const showMain = tr.bottom > 0 && tr.top < vh;
   if (gl) {
     $('#gl').style.visibility = showMain ? 'visible' : 'hidden';
     coLayer.style.visibility = showMain ? 'visible' : 'hidden';
     if (showMain) {
-      Object.assign(gl.st, { m, S, imp });
+      Object.assign(gl.st, { m, S, exit: imp });
       sigDraw(S, m, T);
       gl.render(T);
       placeCallouts(S, m, imp, T);
@@ -835,6 +958,7 @@ function frame(now) {
     const hr = heroEl.getBoundingClientRect();
     if (hr.bottom > 0) hero.render(T, REDUCE ? 0 : dt, clamp(-hr.top / vh));
   }
+  if (impS && impS.visible()) impS.render(T, dt, impS.progress());
   for (const l of loops) if (l.vis) l.fn(T, dt);
   requestAnimationFrame(frame);
 }
@@ -886,6 +1010,7 @@ function introFx(tch) {
 
 const tch = typeFx();
 appsTrack();
+zoneFx();
 chrome();
 introFx(tch);
 requestAnimationFrame(frame);

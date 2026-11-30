@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=202611291542">
+  <link rel="stylesheet" href="css/style.css?v=202611292027">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -122,13 +122,26 @@
 
     <!-- ============ IMPORTANCIA ============ -->
     <section class="imp" id="importancia">
-      <div class="imp-a">
-        <div class="imp-stick">
-        <header class="sec-head">
-          <h2 data-split>Importancia</h2>
-          <p>Los circuitos electrónicos se diseñan para un voltaje de alimentación definido, y si ese voltaje cambia, cambia su comportamiento.</p>
-        </header>
-        <p class="imp-end" id="imp-end">La regulación elimina esas variaciones.</p>
+      <div class="imp-pin" id="imp-pin">
+        <div class="imp-stick" id="imp-stick">
+          <canvas id="imp-gl" aria-hidden="true"></canvas>
+          <div class="imp-flash" id="imp-flash" aria-hidden="true"></div>
+          <header class="imp-head" id="imp-head">
+            <h2 data-split>Importancia</h2>
+            <p id="imp-lead">Los circuitos se diseñan para un <em class="def">voltaje definido</em>. Si ese voltaje <em class="jit">cambia</em>, cambia su comportamiento.</p>
+          </header>
+          <div class="imp-foot">
+            <div class="imp-read">
+              <div class="ru" id="imp-ru"><small>Sin regular <span class="tag" id="imp-ev">Rizo del filtro</span></small><b id="imp-u">19.65 V</b></div>
+              <div class="rr" id="imp-rr"><small>Con el LM317</small><b>10.00 V</b></div>
+            </div>
+            <ul class="imp-fx" id="imp-fx">
+              <li><small>Amplificador</small>el rizo se oye como zumbido</li>
+              <li><small>Digital</small>fallas</li>
+              <li><small>Medición</small>lecturas erróneas</li>
+            </ul>
+            <p class="imp-end" id="imp-end">La regulación elimina esas <em>variaciones</em>.</p>
+          </div>
         </div>
       </div>
 
@@ -215,9 +228,9 @@
     </div>
   </footer>
 
-  <script src="vendor/gsap.min.js?v=202611291542"></script>
-  <script src="vendor/ScrollTrigger.min.js?v=202611291542"></script>
-  <script src="vendor/lenis.min.js?v=202611291542"></script>
-  <script type="module" src="js/app.js?v=202611291542"></script>
+  <script src="vendor/gsap.min.js?v=202611292027"></script>
+  <script src="vendor/ScrollTrigger.min.js?v=202611292027"></script>
+  <script src="vendor/lenis.min.js?v=202611292027"></script>
+  <script type="module" src="js/app.js?v=202611292027"></script>
 </body>
 </html>
