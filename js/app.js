@@ -470,11 +470,11 @@ function creditScene() {
   const cam = new THREE.PerspectiveCamera(22, 1, 0.1, 200);
   const K = 0.01; // unidades de escena por píxel del lienzo de texto
   const TYPES = [
-    { m: new THREE.MeshPhysicalMaterial({ color: 0x1430ff, roughness: 0.3, clearcoat: 0.6, envMapIntensity: 0.6 }), w: 0.55 },
-    { m: new THREE.MeshPhysicalMaterial({ color: 0x14151b, roughness: 0.28, clearcoat: 1 }), w: 0.3 },
-    { m: new THREE.MeshStandardMaterial({ color: 0xc9ccd6, metalness: 1, roughness: 0.3 }), w: 0.15 },
+    { m: new THREE.MeshPhysicalMaterial({ color: 0x0b0c10, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1 }), w: 0.5 },
+    { m: new THREE.MeshPhysicalMaterial({ color: 0x1a1b21, roughness: 0.55, clearcoat: 0.3 }), w: 0.3 },
+    { m: new THREE.MeshStandardMaterial({ color: 0x34363e, metalness: 1, roughness: 0.32 }), w: 0.2 },
   ];
-  let meshes = [], parts = [], built = false, t0 = null, half = [1, 1];
+  let meshes = [], parts = [], built = false, t0 = null, half = [1, 1], solid = null;
   const O = new THREE.Object3D(), mouse = new THREE.Vector2(9, 9), hit = new THREE.Vector3(), ray = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   let seed = 11;
@@ -482,6 +482,7 @@ function creditScene() {
 
   function build() {
     meshes.forEach((m) => { scene.remove(m); m.geometry.dispose(); });
+    if (solid) { scene.remove(solid); solid.geometry.dispose(); solid.material.map.dispose(); solid.material.dispose(); }
     meshes = []; parts = []; seed = 11;
     const lines = mobile() ? ['Trabajo', 'realizado', 'por Leonardo', 'Sánchez', 'Montoya'] : ['Trabajo realizado', 'por Leonardo', 'Sánchez Montoya'];
     const FS = mobile() ? 170 : 150, LH = FS * 0.92, STEP = mobile() ? 11 : 8;
@@ -499,18 +500,26 @@ function creditScene() {
       pts[ti].push([(px - W / 2) * K, -(py - H / 2) * K, px / W, Math.floor(py / LH)]);
     }
     half = [W / 2 * K, H / 2 * K];
+    const c2 = document.createElement('canvas'), x2 = c2.getContext('2d'), SC = 2;
+    c2.width = W * SC; c2.height = H * SC; x2.scale(SC, SC);
+    x2.font = `900 ${FS}px Archivo, sans-serif`; x2.textBaseline = 'top'; x2.fillStyle = '#0b0c10';
+    lines.forEach((l, i) => x2.fillText(l.toUpperCase(), 10, i * LH));
+    const tex = new THREE.CanvasTexture(c2); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    solid = new THREE.Mesh(new THREE.PlaneGeometry(W * K, H * K), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+    scene.add(solid);
     const s = STEP * K;
     const geo = new THREE.CylinderGeometry(s * 0.34, s * 0.34, s * 0.86, 10); geo.rotateZ(Math.PI / 2);
     pts.forEach((list, ti) => {
       const mesh = new THREE.InstancedMesh(geo, TYPES[ti].m, list.length);
       mesh.frustumCulled = false; scene.add(mesh); meshes.push(mesh);
       list.forEach((p, i) => {
-        const a = rnd() * Math.PI * 2, rr = 3 + rnd() * 6;
+        const a = rnd() * Math.PI * 2, rr = 4 + rnd() * 12;
         parts.push({
           mesh, i, tx: p[0], ty: p[1],
-          fx: p[0] + Math.cos(a) * rr, fy: p[1] + Math.sin(a) * rr * 0.6, fz: 4 + rnd() * 10,
-          rx: rnd() * 9, ry: rnd() * 9, rz: rnd() * 9,
-          delay: p[2] * 2.2 + p[3] * 0.25 + rnd() * 0.25, ph: rnd() * 6.28, ox: 0, oy: 0, oz: 0,
+          fx: p[0] + Math.cos(a) * rr, fy: p[1] + Math.sin(a) * rr * 0.7, fz: -6 + rnd() * 22,
+          rx: (rnd() - 0.5) * 30, ry: (rnd() - 0.5) * 30, rz: (rnd() - 0.5) * 30,
+          cx: (rnd() - 0.5) * 6, cy: (rnd() - 0.5) * 5, sd: rnd() * 0.45, dur: 0.9 + rnd() * 1.1,
+          delay: rnd() * 2.4, ph: rnd() * 6.28, ox: 0, oy: 0, oz: 0,
           jz: (rnd() - 0.5) * 0.25, jy: (rnd() - 0.5) * 0.3, dz: (rnd() - 0.5) * s * 0.8,
         });
       });
@@ -539,21 +548,24 @@ function creditScene() {
       if (r.top > vh || r.bottom < 0) { if (r.top > vh * 1.2) t0 = null; return; }
       if (t0 === null && r.top < vh * 0.55) t0 = t;
       const el = t0 === null ? -1 : t - t0;
+      const sol = REDUCE || NOLENIS ? 1 : el < 0 ? 0 : smooth(clamp((el - 4.0) / 0.9));
+      solid.material.opacity = sol;
       let mx = 99, my = 99;
       if (mouse.x < 5) { ray.setFromCamera(mouse, cam); if (ray.ray.intersectPlane(plane, hit)) { mx = hit.x; my = hit.y; } }
       for (const p of parts) {
-        const u = REDUCE || NOLENIS ? 1 : el < 0 ? 0 : ease(clamp((el - p.delay) / 1.1));
+        const u = REDUCE || NOLENIS ? 1 : el < 0 ? 0 : ease(clamp((el - p.delay) / p.dur));
         // el puntero aparta los componentes y los acerca a la cámara
-        const dx = p.tx - mx, dy = p.ty - my, dd = Math.hypot(dx, dy), push = u >= 1 ? Math.max(0, 1 - dd / 0.9) : 0;
+        const dx = p.tx - mx, dy = p.ty - my, dd = Math.hypot(dx, dy), push = u >= 1 && sol < 0.01 ? Math.max(0, 1 - dd / 0.9) : 0;
         const k = push * push;
         p.ox += ((dd > 1e-4 ? dx / dd : 0) * k * 0.35 - p.ox) * 0.18;
         p.oy += ((dd > 1e-4 ? dy / dd : 0) * k * 0.35 - p.oy) * 0.18;
         p.oz += (k * 0.9 - p.oz) * 0.18;
-        const arc = Math.sin(Math.PI * u) * 1.2;
-        O.position.set(lerp(p.fx, p.tx, u) + p.ox, lerp(p.fy, p.ty, u) + arc + p.oy, lerp(p.fz, p.dz, u) + p.oz + 0.015 * Math.sin(t * 1.6 + p.tx * 2 + p.ph * 0.2) * u);
+        const arc = Math.sin(Math.PI * u);
+        O.position.set(lerp(p.fx, p.tx, u) + arc * p.cx + p.ox, lerp(p.fy, p.ty, u) + arc * p.cy + p.oy, lerp(p.fz, p.dz, u) + p.oz + 0.015 * Math.sin(t * 1.6 + p.tx * 2 + p.ph * 0.2) * u);
         const sp = 1 - u;
         O.rotation.set(p.rx * sp + p.oz * 1.4, p.ry * sp + p.jy * u + 0.06 * Math.sin(t * 0.9 + p.ph) * u, p.rz * sp + p.jz * u);
-        O.scale.setScalar(u < 0.02 && el < 0 ? 0.0001 : 1);
+        const gone = smooth(clamp((sol * 1.6 - p.sd)));        // al volverse sólido, las piezas se hunden en el nombre
+        O.scale.setScalar(el < 0 && !(REDUCE || NOLENIS) ? 0.0001 : Math.max(0.0001, 1 - gone));
         O.updateMatrix();
         p.mesh.setMatrixAt(p.i, O.matrix);
       }
