@@ -378,8 +378,8 @@ function mainScene() {
 }
 
 // ============================================================ Portada: racimo de componentes
-function heroScene() {
-  const canvas = $('#hero-gl'), frame = $('#hero-frame');
+function heroScene(cSel = '#hero-gl', fSel = '#hero-frame', ring = false) {
+  const canvas = $(cSel), frame = $(fSel);
   if (!canvas || document.documentElement.classList.contains('no-gl')) return null;
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
@@ -419,7 +419,8 @@ function heroScene() {
     o.rotation.set(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28);
     o.scale.multiplyScalar(0.9 + rnd() * 0.5);
     cluster.add(o);
-    items.push({ o, base: o.position.clone(), ph: rnd() * 6.28, rx: (rnd() - 0.5) * 0.4, ry: (rnd() - 0.5) * 0.4 });
+    const ang = (i / SPOTS.length) * Math.PI * 2;
+    items.push({ o, base: o.position.clone(), ringP: new THREE.Vector3(Math.cos(ang) * 7.2, Math.sin(ang * 3) * 0.6, Math.sin(ang) * 7.2), ph: rnd() * 6.28, rx: (rnd() - 0.5) * 0.4, ry: (rnd() - 0.5) * 0.4 });
   });
   let mx = 0, my = 0, tx = 0, ty = 0;
   addEventListener('pointermove', (e) => { tx = e.clientX / innerWidth - 0.5; ty = e.clientY / innerHeight - 0.5; }, { passive: true });
@@ -433,16 +434,17 @@ function heroScene() {
   resize();
   if ('ResizeObserver' in window) new ResizeObserver(resize).observe(frame); else addEventListener('resize', resize);
   return {
-    render(t, dt, out) {
+    render(t, dt, out, g = 0) {
       mx += (tx - mx) * 0.05; my += (ty - my) * 0.05;
       cluster.rotation.y = mx * 0.5 + t * 0.04;
       cluster.rotation.x = my * 0.3;
       items.forEach((it) => {
         it.o.rotation.x += it.rx * dt; it.o.rotation.y += it.ry * dt;
-        it.o.position.y = it.base.y + Math.sin(t * 0.6 + it.ph) * 0.25;
+        if (ring) { it.o.position.lerpVectors(it.base, it.ringP, ease(g)); it.o.position.y += Math.sin(t * 0.6 + it.ph) * 0.25; }
+        else it.o.position.y = it.base.y + Math.sin(t * 0.6 + it.ph) * 0.25;
       });
-      cam.position.y = -out * 2.5;
-      cam.lookAt(0, -out * 2.5, 0);
+      if (ring) { cluster.rotation.y = mx * 0.5 + t * 0.12; cluster.rotation.x = 0.38 + my * 0.2; cluster.position.y = 2.2; cam.position.set(0, 0, cam.aspect < 1 ? 34 : 25); cam.lookAt(0, 0, 0); }
+      else { cam.position.y = -out * 2.5; cam.lookAt(0, -out * 2.5, 0); }
       renderer.render(scene, cam);
     },
   };
@@ -724,7 +726,8 @@ function zoneFx() {
   // aplicaciones: se abre como un círculo que crece
   G.fromTo('#aplicaciones', { clipPath: 'circle(10% at 50% 0%)' }, { clipPath: 'circle(150% at 50% 0%)', ease: 'none', scrollTrigger: { trigger: '#aplicaciones', start: 'top bottom', end: 'top top', scrub: true } });
   // cierre: sube y se asienta
-  G.from('.end-meta', { y: 40, opacity: 0, duration: 1, ease: 'expo.out', scrollTrigger: { trigger: '.end', start: 'top 40%' } });
+  G.fromTo('#end-frame', { scale: 0.86, borderRadius: 80 }, { scale: 1, borderRadius: 30, ease: 'none', scrollTrigger: { trigger: '#final', start: 'top bottom', end: 'top top', scrub: true } });
+  G.from('.end-foot > *', { y: 30, opacity: 0, duration: 1, ease: 'expo.out', stagger: 0.08, scrollTrigger: { trigger: '.end-foot', start: 'top 98%' } });
 }
 
 // ============================================================ Partes 2D
@@ -740,41 +743,6 @@ function parts2d(loops) {
     }
     mark.setAttribute('d', d);
   } });
-  // cierre: la onda (alterna → rectificada → filtrada → continua) se dibuja con el scroll; cuando la
-  // corriente llega, el crédito se enciende letra por letra y queda una ola de luz que lo recorre
-  const endWave = $('#end-wave'), endEl = $('#final');
-  if (endWave && endEl) {
-    const tip = $('#end-tip'), credit = $('.end-credit'), meta = $$('.end-meta [data-to]');
-    let chs = [], typed = false;
-    const yAt = (u, t) => {
-      const ph = 2 * Math.PI * (u * 9 - t * 0.5), sn = Math.sin(ph);
-      const y1 = 70 * sn, y2 = Math.max(0, 70 * Math.abs(sn)), y3 = Math.max(y2, 64 - 18 * frac(u * 18 - t)), y4 = 34;
-      const k1 = smooth(clamp((u - 0.22) / 0.06)), k2 = smooth(clamp((u - 0.44) / 0.06)), k3 = smooth(clamp((u - 0.66) / 0.06));
-      return 95 - lerp(lerp(lerp(y1, y2, k1), y3, k2), y4, k3);
-    };
-    loops.push({ el: endEl, fn: (t) => {
-      const q = REDUCE ? 1 : clamp(1 - endEl.getBoundingClientRect().top / innerHeight);
-      const reach = clamp(q * 1.25);
-      let d = '';
-      const n = Math.max(1, Math.round(300 * reach));
-      for (let i = 0; i <= n; i++) { const u = i / 300; d += (i ? 'L' : 'M') + (u * 1200).toFixed(1) + ' ' + yAt(u, t).toFixed(1); }
-      endWave.setAttribute('d', d);
-      const svg = endWave.ownerSVGElement, bw = svg.clientWidth, bh = svg.clientHeight;
-      tip.style.transform = `translate(${(reach * bw).toFixed(1)}px, ${(yAt(reach, t) / 180 * bh).toFixed(1)}px) scale(${(1 + 0.25 * Math.sin(t * 6)).toFixed(3)})`;
-      tip.style.opacity = reach > 0.01 ? 1 : 0;
-      endEl.style.setProperty('--glow', (0.35 * clamp((q - 0.6) / 0.4)).toFixed(3));
-      if (!chs.length) chs = $$('.ch', credit);
-      const lit = clamp((q - 0.55) / 0.4), N = chs.length;
-      chs.forEach((c, i) => {
-        const on = clamp(lit * 1.5 - (i / N) * 0.5);
-        const sh = lit >= 1 ? Math.pow(Math.max(0, Math.sin(t * 1.4 - i * 0.16)), 10) : 0;   // ola de luz azul
-        const a = 0.14 + 0.86 * on;
-        c.style.color = sh > 0.02 ? `rgb(${Math.round(255 - 101 * sh)},${Math.round(255 - 89 * sh)},255)` : `rgba(255,255,255,${a.toFixed(3)})`;
-        c.style.textShadow = sh > 0.02 ? `0 0 ${(24 * sh).toFixed(1)}px rgba(77,99,255,${(0.9 * sh).toFixed(2)})` : '';
-      });
-      if (!typed && q > 0.85) { typed = true; meta.forEach((m, i) => setTimeout(() => scramble(m, m.dataset.to, 0.9), i * 200)); }
-    } });
-  }
   const vEl = $('#bench-v'), knob = $('#bench-knob');
   if (vEl && knob) {
     const VALS = [3.3, 5, 9, 12, 15];
@@ -886,6 +854,8 @@ loops.forEach((l) => {
 
 const gl = mainScene();
 const hero = gl ? heroScene() : null;
+const endS = gl ? heroScene('#end-gl', '#end-frame', true) : null;
+const endEl = $('#final');
 const impS = gl ? impScene() : null;
 
 const theory = $('#teoria'), scene = $('#scene'), heroEl = $('#inicio'), intro = $('#intro');
@@ -1046,6 +1016,10 @@ function frame(now) {
     if (hr.bottom > 0) hero.render(T, REDUCE ? 0 : dt, clamp(-hr.top / vh));
   }
   if (impS && impS.visible()) impS.render(T, dt, impS.progress());
+  if (endS) {
+    const er = endEl.getBoundingClientRect();
+    if (er.top < vh) endS.render(T, REDUCE ? 0 : dt, 0, REDUCE ? 1 : clamp(1 - er.top / vh));
+  }
   for (const l of loops) if (l.vis) l.fn(T, dt);
   requestAnimationFrame(frame);
 }

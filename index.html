@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=202611292045">
+  <link rel="stylesheet" href="css/style.css?v=202611292049">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -243,17 +243,23 @@
 
   <!-- ============ CIERRE ============ -->
   <footer class="end" id="final">
-    <svg class="end-wave" viewBox="0 0 1200 180" preserveAspectRatio="none" aria-hidden="true"><path id="end-wave"/></svg>
-    <span class="end-tip" id="end-tip" aria-hidden="true"></span>
-    <div class="end-in">
-      <p class="end-credit" data-split>Trabajo realizado por Leonardo Sánchez Montoya</p>
-      <div class="end-meta tag"><span data-to="Electrónica Análoga 243006, UNAD">Electrónica Análoga 243006, UNAD</span><span data-to="Tutora Ivonne Lilian Castro Molano">Tutora Ivonne Lilian Castro Molano</span><a class="end-top" href="#inicio">Volver al inicio <i aria-hidden="true">↑</i></a></div>
+    <div class="frame end-frame" id="end-frame">
+      <canvas id="end-gl" aria-hidden="true"></canvas>
+      <div class="frame-txt">
+        <p class="kicker">Fase 6, fuente de alimentación regulada y variable</p>
+        <p class="end-credit" data-split>Trabajo realizado por Leonardo Sánchez Montoya</p>
+      </div>
+    </div>
+    <div class="end-foot">
+      <p>Electrónica Análoga 243006, UNAD</p>
+      <p>Tutora Ivonne Lilian Castro Molano</p>
+      <a class="end-top" href="#inicio">Volver al inicio <i aria-hidden="true">↑</i></a>
     </div>
   </footer>
 
-  <script src="vendor/gsap.min.js?v=202611292045"></script>
-  <script src="vendor/ScrollTrigger.min.js?v=202611292045"></script>
-  <script src="vendor/lenis.min.js?v=202611292045"></script>
-  <script type="module" src="js/app.js?v=202611292045"></script>
+  <script src="vendor/gsap.min.js?v=202611292049"></script>
+  <script src="vendor/ScrollTrigger.min.js?v=202611292049"></script>
+  <script src="vendor/lenis.min.js?v=202611292049"></script>
+  <script type="module" src="js/app.js?v=202611292049"></script>
 </body>
 </html>
