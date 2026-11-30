@@ -649,7 +649,7 @@ function typeFx() {
     const chs = splitChars(h);
     if (!HAS_GSAP || REDUCE) return;
     G.set(chs, { yPercent: 105, rotateX: -85, opacity: 0, transformPerspective: 700 });
-    ST.create({ trigger: h, start: 'top 88%', once: true, onEnter: () => G.to(chs, { yPercent: 0, rotateX: 0, opacity: 1, duration: 1.1, ease: 'expo.out', stagger: 0.022 }) });
+    ST.create({ trigger: h, start: 'top 88%', once: true, onEnter: () => { G.set(chs, { willChange: 'transform' }); G.to(chs, { yPercent: 0, rotateX: 0, opacity: 1, duration: 1.1, ease: 'expo.out', stagger: 0.022, onComplete: () => G.set(chs, { willChange: 'auto' }) }); } });
   });
   // el título de la portada se ensancha cerca del puntero
   if (tch.length && !REDUCE && matchMedia('(hover: hover)').matches) {
@@ -1229,11 +1229,11 @@ function appsTrack(loops) {
     const v = tw.scrollTrigger ? tw.scrollTrigger.getVelocity() : 0;
     sk += (clamp(-v / 260, -7, 7) - sk) * Math.min(1, dt * 6);
     stretch += (clamp(Math.abs(v) / 1800) - stretch) * Math.min(1, dt * 5);
-    wrap.style.transform = `skewX(${sk.toFixed(2)}deg)`;
+    setS(wrap, 'transform', `skewX(${sk.toFixed(2)}deg)`);
     const ph = t * 1.6 + (tw.scrollTrigger ? tw.scrollTrigger.progress * 9 : 0);
     chs.forEach((c, i) => {
       const w = Math.sin(ph - i * 0.55);
-      c.style.fontVariationSettings = `"wdth" ${(100 + 14 * w + 20 * stretch).toFixed(1)}, "wght" ${(700 + 120 * w).toFixed(0)}`;
+      setS(c, 'fontVariationSettings', `"wdth" ${(100 + 14 * w + 20 * stretch).toFixed(0)}, "wght" ${(700 + 120 * w).toFixed(0)}`);
     });
   } };
   loops.push(item);
@@ -1273,7 +1273,7 @@ function introFx(tch) {
   if (!HAS_GSAP || REDUCE) return;
   G.timeline({ defaults: { ease: 'expo.out' } })
     .from('.frame', { clipPath: 'inset(8% 6% 8% 6% round 40px)', duration: 1.6 })
-    .from(tch, { yPercent: 110, rotateX: -90, opacity: 0, transformPerspective: 800, duration: 1.3, stagger: 0.028 }, 0.3)
+    .from(tch, { yPercent: 110, rotateX: -90, opacity: 0, transformPerspective: 800, duration: 1.3, stagger: 0.028, onStart: () => G.set(tch, { willChange: 'transform' }), onComplete: () => G.set(tch, { willChange: 'auto' }) }, 0.3)
     .from('.kicker, .hero-foot > *, .nav > *', { opacity: 0, y: 12, duration: 1, stagger: 0.06 }, 0.7);
 }
 
