@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 // medidor de rendimiento: solo existe con ?fps en la URL
-if (/[?&]fps/.test(location.search)) import('./perf.js');
+if (new URLSearchParams(location.search).has('fps')) import('./perf.js');
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
