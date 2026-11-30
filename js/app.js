@@ -1028,14 +1028,38 @@ function frame(now) {
 }
 
 // ============================================================ Aplicaciones: recorrido horizontal
-function appsTrack() {
-  const track = $('#track'), pin = $('.apps-pin');
+function appsTrack(loops) {
+  const track = $('#track'), pin = $('.apps-pin'), title = $('.apps h2'), wrap = $('.track-wrap');
   if (!HAS_GSAP || !track) return;
   const dist = () => Math.max(0, track.scrollWidth - innerWidth);
-  G.to(track, {
+  const tw = G.to(track, {
     x: () => -dist(), ease: 'none',
     scrollTrigger: { trigger: pin, start: 'top top', end: () => '+=' + dist(), pin: true, scrub: 0.6, invalidateOnRefresh: true, anticipatePin: 1 },
   });
+  if (REDUCE) return;
+  // cada card entra girando desde la derecha y su dibujo se descubre
+  $$('.tile', track).forEach((tile) => {
+    const st = { containerAnimation: tw, trigger: tile, start: 'left 100%', end: 'left 55%', scrub: true };
+    G.fromTo(tile, { rotateY: -28, scale: 0.86, transformPerspective: 1400, transformOrigin: '0% 50%' }, { rotateY: 0, scale: 1, ease: 'none', scrollTrigger: st });
+    G.fromTo($('svg', tile), { clipPath: 'inset(0% 100% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', ease: 'none', scrollTrigger: { ...st, start: 'left 90%', end: 'left 50%' } });
+  });
+  // el título respira: una ola de ancho y peso que corre por las letras; con la velocidad del scroll se estira
+  // y el carrusel se inclina en la dirección del movimiento
+  let chs = [], sk = 0, stretch = 0;
+  const item = { el: pin, vis: false, fn: (t, dt) => {
+    if (!chs.length) chs = $$('.ch', title);
+    const v = tw.scrollTrigger ? tw.scrollTrigger.getVelocity() : 0;
+    sk += (clamp(-v / 260, -7, 7) - sk) * Math.min(1, dt * 6);
+    stretch += (clamp(Math.abs(v) / 1800) - stretch) * Math.min(1, dt * 5);
+    wrap.style.transform = `skewX(${sk.toFixed(2)}deg)`;
+    const ph = t * 1.6 + (tw.scrollTrigger ? tw.scrollTrigger.progress * 9 : 0);
+    chs.forEach((c, i) => {
+      const w = Math.sin(ph - i * 0.55);
+      c.style.fontVariationSettings = `"wdth" ${(100 + 14 * w + 20 * stretch).toFixed(1)}, "wght" ${(700 + 120 * w).toFixed(0)}`;
+    });
+  } };
+  loops.push(item);
+  if ('IntersectionObserver' in window) new IntersectionObserver((e) => { item.vis = e[0].isIntersecting; }, { rootMargin: '60px' }).observe(pin); else item.vis = true;
 }
 
 // ============================================================ Navegación y scroll suave
@@ -1072,7 +1096,7 @@ function introFx(tch) {
 }
 
 const tch = typeFx();
-appsTrack();
+appsTrack(loops);
 zoneFx();
 chrome();
 introFx(tch);

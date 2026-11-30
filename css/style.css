@@ -271,18 +271,39 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .tile svg path, .tile svg circle { fill: none; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .tile .chip { fill: var(--blue); stroke: none !important; animation: blink 2.6s ease-in-out infinite; }
 @keyframes blink { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+.tile { transform-style: preserve-3d; }
+.track-wrap { transform-origin: 50% 50%; will-change: transform; }
+.tile .code rect { fill: rgba(255, 255, 255, .55); transform-box: fill-box; transform-origin: 0 50%; animation: type 3.2s steps(8) infinite; }
+.tile .code rect:nth-child(2) { animation-delay: .4s; } .tile .code rect:nth-child(3) { animation-delay: .8s; fill: #6f82ff; }
+.tile .code rect:nth-child(4) { animation-delay: 1.2s; } .tile .code rect:nth-child(5) { animation-delay: 1.6s; fill: #6f82ff; } .tile .code rect:nth-child(6) { animation-delay: 2s; }
+@keyframes type { 0% { transform: scaleX(0); } 45%, 90% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+.tile svg .cone { transform-box: fill-box; transform-origin: center; animation: beat .46s ease-in-out infinite alternate; }
+.tile svg .cone.c2 { animation-duration: .23s; }
+@keyframes beat { to { transform: scale(1.08); } }
+.tile svg .snd { stroke: #6f82ff !important; animation: snd 1s ease-out infinite; }
+.tile svg .s2 { animation-delay: .5s; }
+@keyframes snd { 0% { opacity: 0; transform: translateX(-6px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateX(6px); } }
+.tile .scan { fill: rgba(111, 130, 255, .35); stroke: none !important; animation: scan 2.4s linear infinite; }
+@keyframes scan { from { transform: translateY(0); } to { transform: translateY(56px); } }
+.tile .fillb { fill: #2f48ff; stroke: none !important; transform-box: fill-box; transform-origin: 50% 100%; animation: chg 3s ease-in-out infinite; }
+@keyframes chg { 0% { transform: scaleY(.08); } 85%, 100% { transform: scaleY(1); } }
+.tile svg .bolt { stroke: #fff; stroke-width: 2; }
+.tile svg .ndl { stroke: #ff5a1f !important; stroke-width: 2.4 !important; transform-box: view-box; transform-origin: 70px 60px; animation: swing 2.8s cubic-bezier(.3, 1.6, .5, 1) infinite; }
+@keyframes swing { 0% { transform: rotate(-60deg); } 35%, 70% { transform: rotate(28deg); } 100% { transform: rotate(-60deg); } }
+.apps h2 .ch { display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .tile .code rect, .tile svg .cone, .tile svg .snd, .tile .scan, .tile .fillb, .tile svg .ndl { animation: none; } }
 .tile .tl { font-family: var(--mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: rgba(255, 255, 255, .55); }
 .tile h3 { font-size: clamp(1.4rem, 1rem + 1.2vw, 2.2rem); }
-.tile.lab { width: clamp(320px, 44vw, 720px); background: var(--blue); }
-.tile.lab::before { background: radial-gradient(50% 50% at 50% 50%, rgba(255, 255, 255, .18), transparent 70%); }
+.tile.lab { width: clamp(320px, 44vw, 720px); background: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, .09) 1.4px, transparent 1.6px) 0 0 / 18px 18px, linear-gradient(160deg, #1d2029, #111319 70%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.tile.lab::before { background: radial-gradient(50% 50% at 50% 50%, rgba(255, 170, 60, .22), transparent 70%); }
 .tile.lab svg { width: 100%; max-height: 230px; }
-.tile.lab .tl { color: rgba(255, 255, 255, .75); }
+.tile.lab .tl { color: #ffb547; }
 .bench .o { fill: none; stroke: #fff; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
-.bench .lcd { fill: rgba(0, 0, 0, .35); }
-.bench .seg { font-family: var(--mono); font-size: 46px; fill: #fff; text-anchor: end; }
-.bench .unit { font-family: var(--mono); font-size: 18px; fill: #fff; }
+.bench .lcd { fill: #0a0b0f; stroke: rgba(255, 181, 71, .25); stroke-width: 1; }
+.bench .seg { font-family: var(--mono); font-size: 46px; fill: #ffb547; text-anchor: end; filter: drop-shadow(0 0 8px rgba(255, 181, 71, .7)); }
+.bench .unit { font-family: var(--mono); font-size: 18px; fill: #ffb547; }
 .bench .needle { stroke: #fff; stroke-width: 3; stroke-linecap: round; }
-.bench .post { fill: none; stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.bench .post { fill: #0a0b0f; stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .bench .post.red { stroke: var(--heat); }
 .uses { display: flex; flex-wrap: wrap; gap: 6px; }
 .uses li { padding: 8px 13px; border-radius: 999px; background: rgba(255, 255, 255, .14); font-size: 13px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
