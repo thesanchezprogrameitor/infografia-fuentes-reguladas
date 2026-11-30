@@ -16,7 +16,7 @@ const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const NOLENIS = /[?&]reducido/.test(location.search);
 const G = window.gsap, ST = window.ScrollTrigger;
 const HAS_GSAP = !!(G && ST);
-if (HAS_GSAP) { G.registerPlugin(ST); G.ticker.lagSmoothing(0); }
+if (HAS_GSAP) { G.registerPlugin(ST); G.ticker.lagSmoothing(0); ST.config({ ignoreMobileResize: true }); }
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -51,6 +51,36 @@ function measure() {
 }
 // ¿la sección está en pantalla (con un margen)? Sale de la caché, sin observadores ni lecturas de layout
 const inView = (k, m = 60) => { const b = vbox(k); return b.bottom > -m && b.top < innerHeight + m; };
+// ============================================================ Calidad adaptativa
+// Cada renderer se registra con su pixelRatio máximo. Si con alguna escena 3D en pantalla los fps quedan
+// por debajo de 50 durante 2 s seguidos, el tope baja un escalón (1.5 → 1.25 → 1); si sobran (> 58 fps
+// durante 8 s) vuelve a subir. En un equipo que mantiene 60 fps nunca se activa.
+const RENDERERS = [], QCAP = [99, 1.5, 1.25, 1];
+let qLevel = 0, qAcc = 0, qN = 0, qLow = 0, qHigh = 0, qHold = 0, qWarm = performance.now() + 4000;
+function regRenderer(r, base) { const e = { r, base }; RENDERERS.push(e); r.setPixelRatio(Math.min(devicePixelRatio || 1, base, QCAP[qLevel])); return e; }
+function qualityTick(rdt, any3d) {
+  if (!any3d || rdt > 0.25 || performance.now() < qWarm) { qAcc = 0; qN = 0; return; }
+  qAcc += rdt; qN++;
+  if (qAcc < 1) return;
+  const fps = qN / qAcc; qAcc = 0; qN = 0;
+  if (qHold > 0) { qHold--; return; }
+  if (fps < 50) { qLow++; qHigh = 0; } else if (fps > 58) { qHigh++; qLow = 0; } else { qLow = 0; qHigh = 0; }
+  let ch = 0;
+  if (qLow >= 2 && qLevel < QCAP.length - 1) ch = 1; else if (qHigh >= 8 && qLevel > 0) ch = -1;
+  if (ch) { qLevel += ch; qLow = qHigh = 0; qHold = 2; RENDERERS.forEach((e) => e.r.setPixelRatio(Math.min(devicePixelRatio || 1, e.base, QCAP[qLevel]))); }
+}
+// resize con espera; en pantallas táctiles se ignora el cambio de alto de la barra del navegador
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+function onResize(fn) {
+  let tm = 0, w = innerWidth, hh = innerHeight;
+  addEventListener('resize', () => {
+    clearTimeout(tm);
+    tm = setTimeout(() => {
+      if (TOUCH && innerWidth === w && Math.abs(innerHeight - hh) < 160) return;
+      w = innerWidth; hh = innerHeight; fn();
+    }, 120);
+  });
+}
 // escribe una propiedad de estilo solo si el valor cambió
 function setS(el, prop, v) {
   const m = el._sv || (el._sv = {});
@@ -107,9 +137,20 @@ function materials() {
     dark: new THREE.MeshStandardMaterial({ color: 0x15161b, roughness: 0.6 }),
   };
 }
-const box = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-const cyl = (r, h, m, seg = 40) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), m);
-const sph = (r, m) => new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), m);
+const GEO = new Map();
+const gget = (k, make) => { let g = GEO.get(k); if (!g) { g = make(); GEO.set(k, g); } return g; };
+const box = (w, h, d, m) => new THREE.Mesh(gget(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), m);
+const cyl = (r, h, m, seg = 40) => new THREE.Mesh(gget(`c${r},${h},${seg}`, () => new THREE.CylinderGeometry(r, r, h, seg)), m);
+const sph = (r, m) => new THREE.Mesh(gget(`s${r}`, () => new THREE.SphereGeometry(r, 20, 14)), m);
+// entorno de reflejos; el generador PMREM se libera apenas termina
+function envMap(renderer) {
+  const pm = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
+  const tex = pm.fromScene(room, 0.04).texture;
+  pm.dispose(); room.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material.dispose) o.material.dispose(); } });
+  return tex;
+}
+// precompila los shaders sin bloquear (si el navegador lo permite)
+const precompile = (renderer, scene, cam) => { if (renderer.compileAsync) renderer.compileAsync(scene, cam).catch(() => {}); };
 function shadowAll(g) { g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return g; }
 
 function makeTransformer(M) {
@@ -276,15 +317,14 @@ function mainScene() {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); }
   catch (e) { document.documentElement.classList.add('no-gl'); return null; }
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
+  regRenderer(renderer, 1.75);
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envMap(renderer);
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 400);
 
   const key = new THREE.DirectionalLight(0xffffff, 1.7);
@@ -348,11 +388,13 @@ function mainScene() {
     { s: 4, o: rs.g, l: [-1.66, -1.0, 0], off: [-230, 50], k: 'Voltaje', v: '10 V' },
   ];
 
+  precompile(renderer, scene, cam);
   const st = { m: 0, S: 0, exit: 0 };
   const P = new THREE.Vector3(), L = new THREE.Vector3(), V = new THREE.Vector3();
   function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
   resize();
-  addEventListener('resize', resize);
+  onResize(resize);
+  let lastExt = -1;
 
   function render(t) {
     const { m, S, exit } = st;
@@ -401,7 +443,7 @@ function mainScene() {
     cam.position.copy(P); cam.lookAt(L);
     key.target.position.copy(L); key.position.set(L.x + 3, 10, 6);
     const ext = lerp(6, 15, lt);
-    sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix();
+    if (ext !== lastExt) { lastExt = ext; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix(); }
     scene.updateMatrixWorld();
     renderer.render(scene, cam);
   }
@@ -423,13 +465,12 @@ function heroScene(cSel = '#hero-gl', fSel = '#hero-frame', ring = false) {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { return null; }
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
+  regRenderer(renderer, 1.75);
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.1;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0c0d12);
-  const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envMap(renderer);
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
   cam.position.set(0, 0, 17);
   const kl = new THREE.DirectionalLight(0xffffff, 2.2); kl.position.set(5, 8, 6); scene.add(kl);
@@ -499,12 +540,11 @@ function creditScene() {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); }
   catch (e) { return null; }
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  regRenderer(renderer, 1.5);
   renderer.setClearColor(0xffffff, 0);
   renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene();
-  const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envMap(renderer);
   const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(-4, 6, 10); scene.add(key);
   const cam = new THREE.PerspectiveCamera(22, 1, 0.1, 200);
   const K = 0.01; // unidades de escena por píxel del lienzo de texto
@@ -513,7 +553,7 @@ function creditScene() {
     { m: new THREE.MeshPhysicalMaterial({ color: 0x1a1b21, roughness: 0.55, clearcoat: 0.3 }), w: 0.3 },
     { m: new THREE.MeshStandardMaterial({ color: 0x34363e, metalness: 1, roughness: 0.32 }), w: 0.2 },
   ];
-  let meshes = [], parts = [], built = false, t0 = null, half = [1, 1], solid = null;
+  let meshes = [], parts = [], built = false, t0 = null, half = [1, 1], solid = null, doneDrawn = false;
   const O = new THREE.Object3D(), mouse = new THREE.Vector2(9, 9), hit = new THREE.Vector3(), ray = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   let seed = 11;
@@ -575,7 +615,7 @@ function creditScene() {
     cam.position.set(0, 0, d); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
   }
   let lastMobile = mobile();
-  addEventListener('resize', () => { if (mobile() !== lastMobile) { lastMobile = mobile(); build(); } else resize(); });
+  onResize(() => { if (mobile() !== lastMobile) { lastMobile = mobile(); build(); } else resize(); });
   sec.addEventListener('pointermove', (e) => { const b = canvas.getBoundingClientRect(); mouse.set((e.clientX - b.left) / b.width * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1); });
   sec.addEventListener('pointerleave', () => mouse.set(9, 9));
   (document.fonts ? document.fonts.load('900 150px Archivo').catch(() => {}) : Promise.resolve()).then(build);
@@ -584,14 +624,20 @@ function creditScene() {
     render(t) {
       if (!built) return;
       const r = vbox('fin'), vh = innerHeight;
-      if (r.top > vh || r.bottom < 0) { if (r.top > vh * 1.2) t0 = null; return; }
+      if (r.top > vh || r.bottom < 0) { if (r.top > vh * 1.2) { t0 = null; doneDrawn = false; } return false; }
       if (t0 === null && r.top < vh * 0.55) t0 = t;
       const el = t0 === null ? -1 : t - t0;
       const sol = REDUCE || NOLENIS ? 1 : el < 0 ? 0 : smooth(clamp((el - 4.0) / 0.9));
       solid.material.opacity = sol;
+      // terminado: las piezas ya se hundieron; solo se vuelve a dibujar si la cámara se mueve con el puntero
+      const done = sol >= 1 && (REDUCE || NOLENIS || el > 5.6);
+      const tx0 = mouse.x < 5 ? mouse.x * 1.2 : 0, ty0 = mouse.x < 5 ? mouse.y * 0.8 : 0;
+      const still = Math.abs(tx0 - cam.position.x) < 1e-3 && Math.abs(ty0 - cam.position.y) < 1e-3;
+      if (done && doneDrawn && still) return;
+      meshes.forEach((mm) => (mm.visible = !done));
       let mx = 99, my = 99;
       if (mouse.x < 5) { ray.setFromCamera(mouse, cam); if (ray.ray.intersectPlane(plane, hit)) { mx = hit.x; my = hit.y; } }
-      for (const p of parts) {
+      if (!done) for (const p of parts) {
         const u = REDUCE || NOLENIS ? 1 : el < 0 ? 0 : ease(clamp((el - p.delay) / p.dur));
         // el puntero aparta los componentes y los acerca a la cámara
         const dx = p.tx - mx, dy = p.ty - my, dd = Math.hypot(dx, dy), push = u >= 1 && sol < 0.01 ? Math.max(0, 1 - dd / 0.9) : 0;
@@ -608,11 +654,13 @@ function creditScene() {
         O.updateMatrix();
         p.mesh.setMatrixAt(p.i, O.matrix);
       }
-      meshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
+      if (!done) meshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
+      doneDrawn = done;
       const tx = mouse.x < 5 ? mouse.x : 0, ty = mouse.x < 5 ? mouse.y : 0;
       cam.position.x += (tx * 1.2 - cam.position.x) * 0.05; cam.position.y += (ty * 0.8 - cam.position.y) * 0.05;
       cam.lookAt(0, 0, 0);
       renderer.render(scene, cam);
+      return true;
     },
   };
 }
@@ -751,15 +799,14 @@ function impScene() {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { return null; }
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.6));
+  regRenderer(renderer, 1.6);
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0c0d12);
   scene.fog = new THREE.Fog(0x0c0d12, 26, 52);
-  const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envMap(renderer);
   const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 120);
   const key = new THREE.DirectionalLight(0xffffff, 1.6);
   key.position.set(-6, 14, 8); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 6;
@@ -776,13 +823,17 @@ function impScene() {
   const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, envMapIntensity: 0.5 });
   const N = NX * NZ, bars = new THREE.InstancedMesh(geo, mat, N);
   bars.castShadow = true; bars.receiveShadow = true; scene.add(bars);
+  bars.setColorAt(0, new THREE.Color());
+  const MA = bars.instanceMatrix.array, CA = bars.instanceColor.array;
   const cells = [];
   for (let iz = 0; iz < NZ; iz++) for (let ix = 0; ix < NX; ix++) {
     const x = (ix - (NX - 1) / 2) * GAP, z = (iz - (NZ - 1) / 2) * GAP;
     cells.push({ x, z, d: Math.hypot(x, z), ph: Math.sin(ix * 12.9898 + iz * 78.233) * 43758.5453 % 1 });
   }
   const maxD = Math.max(...cells.map((c) => c.d));
-  const WHITE = new THREE.Color(0xffffff), HOT = new THREE.Color(0xff5a1f), COOL = new THREE.Color(0x4d63ff), C = new THREE.Color(), O = new THREE.Object3D();
+  // matriz base de cada columna: identidad con su posición; por frame solo cambia la escala Y (índice 5)
+  cells.forEach((c, i) => { const o = i * 16; MA.fill(0, o, o + 16); MA[o] = 1; MA[o + 5] = 1; MA[o + 10] = 1; MA[o + 12] = c.x; MA[o + 14] = c.z; MA[o + 15] = 1; });
+  const WHITE = new THREE.Color(0xffffff), HOT = new THREE.Color(0xff5a1f), COOL = new THREE.Color(0x4d63ff), C = new THREE.Color();
   const hv = (v) => 0.5 + (v - 9) * 0.19; // altura de la columna según el voltaje
 
   // el regulador
@@ -828,10 +879,9 @@ function impScene() {
         const hole = smooth(clamp((c.d - 1.3) / 0.8));
         const shrink = lerp(1, hole, L);
         const h = Math.max(0.02, (hv(lerp(vu, 10, w)) + kick * 0.7) * rise * shrink);
-        O.position.set(c.x, 0, c.z); O.scale.set(1, h, 1); O.updateMatrix();
-        bars.setMatrixAt(i, O.matrix);
+        MA[i * 16 + 5] = h;
         C.copy(HOT).lerp(COOL, w).multiplyScalar(lerp(0.62 + 0.38 * Math.max(0, Math.sin(t * 9 + c.ph * 30)), 1, w)).lerp(WHITE, kick * 0.75);
-        bars.setColorAt(i, C);
+        CA[i * 3] = C.r; CA[i * 3 + 1] = C.g; CA[i * 3 + 2] = C.b;
       }
       bars.instanceMatrix.needsUpdate = true; bars.instanceColor.needsUpdate = true;
       // regulador: baja girando y se asienta en el centro
@@ -1042,8 +1092,20 @@ duelVar(loops);
 
 const gl = mainScene();
 const hero = gl ? heroScene() : null;
-const endS = gl ? creditScene() : null;
-const impS = gl ? impScene() : null;
+let impS = null, endS = null;
+if (gl) {
+  const mkImp = () => { if (!impS) impS = impScene(); };
+  const mkEnd = () => { if (!endS) endS = creditScene(); };
+  const near = (sel, f) => {
+    const el = $(sel);
+    if (!el || !('IntersectionObserver' in window)) return f();
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); f(); } }, { rootMargin: '150% 0px' });
+    io.observe(el);
+  };
+  near('#importancia', mkImp); near('#final', mkEnd);
+  const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 4000 }) : (f) => setTimeout(f, 600);
+  addEventListener('load', () => idle(() => { mkImp(); idle(mkEnd); }));
+}
 
 const theory = $('#teoria'), scene = $('#scene'), heroEl = $('#inicio'), intro = $('#intro'), glEl = $('#gl');
 const sts = $$('#stages .st'), chips = $$('#chain li'), bars = $('#bars'), hint = $('#hint');
@@ -1209,8 +1271,10 @@ function frame(now) {
     const hr = vbox('hero');
     if (hr.bottom > 0) hero.render(T, REDUCE ? 0 : dt, clamp(-hr.top / vh));
   }
-  if (impS && impS.visible()) impS.render(T, dt, impS.progress());
-  if (endS) endS.render(T);
+  let any3d = showMain || (hero && vbox('hero').bottom > 0);
+  if (impS && impS.visible()) { impS.render(T, dt, impS.progress()); any3d = true; }
+  if (endS && endS.render(T)) any3d = true;
+  qualityTick(rdt, any3d);
   for (const l of loops) if (!l.key || inView(l.key)) l.fn(T, dt);
   if (!HAS_GSAP) requestAnimationFrame(frame);
 }
