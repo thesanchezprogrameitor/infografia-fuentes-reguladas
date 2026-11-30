@@ -44,15 +44,20 @@ if (Q.has('bench')) {
   const DUR = (+Q.get('dur') || 45) * 1000;
   bench = { per: {}, on: false, done: false, k: 0 };
   const go = () => {
-    const lenis = window.__lenis, max = document.documentElement.scrollHeight - innerHeight;
-    const to = (y) => (lenis ? lenis.scrollTo(y, { immediate: true, force: true }) : scrollTo(0, y));
+    const lenis = window.__lenis;
+    const maxNow = () => document.documentElement.scrollHeight - innerHeight;   // se recalcula: la página puede crecer al acomodarse
+    const to = (y) => {
+      if (lenis) { if (lenis.limit < y - 2) lenis.resize(); lenis.scrollTo(y, { immediate: true, force: true }); }
+      else scrollTo(0, y);
+      bench.reach = Math.max(bench.reach || 0, scrollY / Math.max(1, maxNow()));
+    };
     to(0);
     setTimeout(() => {
       bench.on = true;
       const t0 = performance.now();
       const step = (now) => {
         bench.k = Math.min(1, (now - t0) / DUR);
-        to(bench.k * max);
+        to(bench.k * maxNow());
         if (bench.k < 1) requestAnimationFrame(step);
         else setTimeout(report, 1200);
       };
@@ -68,7 +73,7 @@ if (Q.has('bench')) {
     });
     console.table(rows);
     const pad = (s, w) => String(s).padEnd(w);
-    box.textContent = 'Resultado (también en la consola)\n' + pad('Sección', 15) + pad('fps', 7) + pad('p95', 8) + pad('>25', 6) + '>33\n'
+    box.textContent = `Resultado (también en la consola), recorrido ${Math.round((bench.reach || 0) * 100)} %\n` + pad('Sección', 15) + pad('fps', 7) + pad('p95', 8) + pad('>25', 6) + '>33\n'
       + rows.map((r) => pad(r['Sección'], 15) + pad(r.fps, 7) + pad(r['p95 ms'], 8) + pad(r['>25 ms'], 6) + r['>33 ms']).join('\n');
   };
   if (document.readyState === 'complete') setTimeout(go, 2500); else addEventListener('load', () => setTimeout(go, 2500));

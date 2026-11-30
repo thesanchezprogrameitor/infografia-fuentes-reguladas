@@ -56,18 +56,32 @@ const inView = (k, m = 60) => { const b = vbox(k); return b.bottom > -m && b.top
 // por debajo de 50 durante 2 s seguidos, el tope baja un escalón (1.5 → 1.25 → 1); si sobran (> 58 fps
 // durante 8 s) vuelve a subir. En un equipo que mantiene 60 fps nunca se activa.
 const RENDERERS = [], QCAP = [99, 1.5, 1.25, 1];
-let qLevel = 0, qAcc = 0, qN = 0, qLow = 0, qHigh = 0, qHold = 0, qWarm = performance.now() + 4000;
-function regRenderer(r, base) { const e = { r, base }; RENDERERS.push(e); r.setPixelRatio(Math.min(devicePixelRatio || 1, base, QCAP[qLevel])); return e; }
+let qAcc = 0, qN = 0, qBad = 0, qLow = 0, qHigh = 0, qWarm = performance.now() + 4000;
+function regRenderer(r, base) {
+  const e = { r, base, lv: 0, used: false, cool: 0, locked: false, upAt: 0 };
+  RENDERERS.push(e); r.setPixelRatio(Math.min(devicePixelRatio || 1, base)); return e;
+}
+const applyQ = (e) => e.r.setPixelRatio(Math.min(devicePixelRatio || 1, e.base, QCAP[e.lv]));
+// ventanas de 1 s: "mal" si el promedio baja de 50 fps o hay 5 o más frames de más de 25 ms (tirones).
+// Dos ventanas malas seguidas bajan un escalón solo los renderers que dibujaron en ese momento.
+// Ocho ventanas limpias (> 58 fps, sin tirones) suben un escalón, con 30 s de espera desde la última
+// bajada; si vuelve a fallar enseguida de subir, ese renderer se queda en el escalón bajo.
 function qualityTick(rdt, any3d) {
-  if (!any3d || rdt > 0.25 || performance.now() < qWarm) { qAcc = 0; qN = 0; return; }
-  qAcc += rdt; qN++;
+  if (!any3d || rdt > 0.25 || performance.now() < qWarm) { qAcc = 0; qN = 0; qBad = 0; RENDERERS.forEach((e) => (e.used = false)); return; }
+  qAcc += rdt; qN++; if (rdt > 0.025) qBad++;
   if (qAcc < 1) return;
-  const fps = qN / qAcc; qAcc = 0; qN = 0;
-  if (qHold > 0) { qHold--; return; }
-  if (fps < 50) { qLow++; qHigh = 0; } else if (fps > 58) { qHigh++; qLow = 0; } else { qLow = 0; qHigh = 0; }
-  let ch = 0;
-  if (qLow >= 2 && qLevel < QCAP.length - 1) ch = 1; else if (qHigh >= 8 && qLevel > 0) ch = -1;
-  if (ch) { qLevel += ch; qLow = qHigh = 0; qHold = 2; RENDERERS.forEach((e) => e.r.setPixelRatio(Math.min(devicePixelRatio || 1, e.base, QCAP[qLevel]))); }
+  const fps = qN / qAcc, bad = qBad, now = performance.now();
+  qAcc = 0; qN = 0; qBad = 0;
+  const used = RENDERERS.filter((e) => e.used);
+  RENDERERS.forEach((e) => (e.used = false));
+  if (fps < 50 || bad >= 5) { qLow++; qHigh = 0; } else if (fps > 58 && bad === 0) { qHigh++; qLow = 0; } else { qLow = 0; qHigh = 0; }
+  if (qLow >= 2) {
+    qLow = 0;
+    used.forEach((e) => { if (e.lv < QCAP.length - 1) { if (now - e.upAt < 15000) e.locked = true; e.lv++; e.cool = now + 30000; applyQ(e); } });
+  } else if (qHigh >= 8) {
+    qHigh = 0;
+    used.forEach((e) => { if (e.lv > 0 && !e.locked && now > e.cool) { e.lv--; e.upAt = now; applyQ(e); } });
+  }
 }
 // resize con espera; en pantallas táctiles se ignora el cambio de alto de la barra del navegador
 const TOUCH = matchMedia('(pointer: coarse)').matches;
@@ -317,7 +331,7 @@ function mainScene() {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); }
   catch (e) { document.documentElement.classList.add('no-gl'); return null; }
-  regRenderer(renderer, 1.75);
+  const RQ = regRenderer(renderer, 1.75);
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
@@ -445,7 +459,7 @@ function mainScene() {
     const ext = lerp(6, 15, lt);
     if (ext !== lastExt) { lastExt = ext; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix(); }
     scene.updateMatrixWorld();
-    renderer.render(scene, cam);
+    RQ.used = true; renderer.render(scene, cam);
   }
 
   return {
@@ -465,7 +479,7 @@ function heroScene(cSel = '#hero-gl', fSel = '#hero-frame', ring = false) {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { return null; }
-  regRenderer(renderer, 1.75);
+  const RQ = regRenderer(renderer, 1.75);
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.1;
   const scene = new THREE.Scene();
@@ -525,7 +539,7 @@ function heroScene(cSel = '#hero-gl', fSel = '#hero-frame', ring = false) {
       });
       if (ring) { cluster.rotation.y = mx * 0.5 + t * 0.12; cluster.rotation.x = 0.38 + my * 0.2; cluster.position.y = 2.2; cam.position.set(0, 0, cam.aspect < 1 ? 34 : 25); cam.lookAt(0, 0, 0); }
       else { cam.position.y = -out * 2.5; cam.lookAt(0, -out * 2.5, 0); }
-      renderer.render(scene, cam);
+      RQ.used = true; renderer.render(scene, cam);
     },
   };
 }
@@ -540,7 +554,7 @@ function creditScene() {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); }
   catch (e) { return null; }
-  regRenderer(renderer, 1.5);
+  const RQ = regRenderer(renderer, 1.5);
   renderer.setClearColor(0xffffff, 0);
   renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene();
@@ -553,7 +567,7 @@ function creditScene() {
     { m: new THREE.MeshPhysicalMaterial({ color: 0x1a1b21, roughness: 0.55, clearcoat: 0.3 }), w: 0.3 },
     { m: new THREE.MeshStandardMaterial({ color: 0x34363e, metalness: 1, roughness: 0.32 }), w: 0.2 },
   ];
-  let meshes = [], parts = [], built = false, t0 = null, half = [1, 1], solid = null, doneDrawn = false;
+  let meshes = [], parts = [], built = false, ready = true, t0 = null, half = [1, 1], solid = null, doneDrawn = false;
   const O = new THREE.Object3D(), mouse = new THREE.Vector2(9, 9), hit = new THREE.Vector3(), ray = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   let seed = 11;
@@ -605,6 +619,7 @@ function creditScene() {
     });
     built = true;
     resize();
+    if (renderer.compileAsync) { ready = false; renderer.compileAsync(scene, cam).then(() => (ready = true), () => (ready = true)); }
   }
   function resize() {
     const w = sec.clientWidth, h = canvas.clientHeight;
@@ -622,7 +637,7 @@ function creditScene() {
 
   return {
     render(t) {
-      if (!built) return;
+      if (!built || !ready) return;
       const r = vbox('fin'), vh = innerHeight;
       if (r.top > vh || r.bottom < 0) { if (r.top > vh * 1.2) { t0 = null; doneDrawn = false; } return false; }
       if (t0 === null && r.top < vh * 0.55) t0 = t;
@@ -659,7 +674,7 @@ function creditScene() {
       const tx = mouse.x < 5 ? mouse.x : 0, ty = mouse.x < 5 ? mouse.y : 0;
       cam.position.x += (tx * 1.2 - cam.position.x) * 0.05; cam.position.y += (ty * 0.8 - cam.position.y) * 0.05;
       cam.lookAt(0, 0, 0);
-      renderer.render(scene, cam);
+      RQ.used = true; renderer.render(scene, cam);
       return true;
     },
   };
@@ -805,7 +820,7 @@ function impScene() {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { return null; }
-  regRenderer(renderer, 1.6);
+  const RQ = regRenderer(renderer, 1.6);
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -866,11 +881,13 @@ function impScene() {
     G.set(leadCh, { opacity: 0, yPercent: 60 });
     ST.create({ trigger: pin, start: 'top 55%', once: true, onEnter: () => G.to(leadCh, { opacity: 1, yPercent: 0, duration: 0.8, ease: 'expo.out', stagger: 0.012 }) });
   }
-  let acc = 0, hitT = -1, lastPh3 = -1;
+  let acc = 0, hitT = -1, lastPh3 = -1, ready = !renderer.compileAsync;
+  if (!ready) renderer.compileAsync(scene, cam).then(() => (ready = true), () => (ready = true));
   return {
     progress() { const r = vbox('imp'); return clamp(-r.top / Math.max(1, r.h - innerHeight)); },
     visible() { const r = vbox('imp'); return r.bottom > 0 && r.top < innerHeight; },
     render(t, dt, p) {
+      if (!ready) return;
       const rise = ease(clamp(p / 0.12 + 0.35));                 // las columnas crecen al entrar
       const land = clamp((p - 0.3) / 0.22);                      // el regulador baja
       const L = ease(land);
@@ -911,7 +928,7 @@ function impScene() {
       const R = mob ? 22 : 18, Y = lerp(mob ? 13 : 9, mob ? 11 : 6.8, p);
       cam.position.set(Math.sin(orb) * R + Math.sin(t * 61) * 0.35 * hit, Y + Math.sin(t * 47) * 0.3 * hit, Math.cos(orb) * R);
       cam.lookAt(0, mob ? 0.2 : 0.8, 0);
-      renderer.render(scene, cam);
+      RQ.used = true; renderer.render(scene, cam);
 
       // texto, por fases
       const ph2 = smooth(clamp((p - 0.52) / 0.12)), ph3 = smooth(clamp((p - 0.8) / 0.1));
@@ -1112,8 +1129,8 @@ if (gl) {
     io.observe(el);
   };
   near('#importancia', mkImp); near('#final', mkEnd);
-  const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 4000 }) : (f) => setTimeout(f, 600);
-  addEventListener('load', () => idle(() => { mkImp(); idle(mkEnd); }));
+  const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 2500 }) : (f) => setTimeout(f, 600);
+  idle(() => { mkImp(); idle(mkEnd); });
 }
 
 const theory = $('#teoria'), scene = $('#scene'), heroEl = $('#inicio'), intro = $('#intro'), glEl = $('#gl');
