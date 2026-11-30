@@ -49,6 +49,15 @@ function measure() {
   }
   measurers.forEach((f) => f());
 }
+// escribe una propiedad de estilo solo si el valor cambió
+function setS(el, prop, v) {
+  const m = el._sv || (el._sv = {});
+  if (m[prop] !== v) { m[prop] = v; el.style[prop] = v; }
+}
+function setA(el, name, v) {
+  const m = el._av || (el._av = {});
+  if (m[name] !== v) { m[name] = v; el.setAttribute(name, v); }
+}
 // caja de una sección en coordenadas de la ventana, calculada con el scroll actual
 function vbox(k) {
   const b = BOX[k], sp = scrollPos();
@@ -572,7 +581,7 @@ function creditScene() {
   return {
     render(t) {
       if (!built) return;
-      const r = sec.getBoundingClientRect(), vh = innerHeight;
+      const r = vbox('fin'), vh = innerHeight;
       if (r.top > vh || r.bottom < 0) { if (r.top > vh * 1.2) t0 = null; return; }
       if (t0 === null && r.top < vh * 0.55) t0 = t;
       const el = t0 === null ? -1 : t - t0;
@@ -644,13 +653,22 @@ function typeFx() {
   });
   // el título de la portada se ensancha cerca del puntero
   if (tch.length && !REDUCE && matchMedia('(hover: hover)').matches) {
-    let raf = 0, px = -1e4, py = -1e4;
+    let raf = 0, px = -1e4, py = -1e4, cen = null, tw0 = 1;
+    const cache = () => {
+      const tr0 = title.getBoundingClientRect();
+      tw0 = tr0.width || 1;
+      cen = tch.map((c) => { const r = c.getBoundingClientRect(); return [r.left + r.width / 2 - tr0.left, r.top + r.height / 2 - tr0.top]; });
+    };
+    addEventListener('resize', () => (cen = null));
+    if (HAS_GSAP) ST.addEventListener('refresh', () => (cen = null));
     const apply = () => {
       raf = 0;
-      tch.forEach((c) => {
-        const r = c.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - px, r.top + r.height / 2 - py);
+      if (!cen || performance.now() < 3500) cache();   // durante la entrada las letras aún se mueven
+      const tr0 = title.getBoundingClientRect(), k = tr0.width / tw0;   // una sola lectura; el marco puede estar escalado
+      tch.forEach((c, i) => {
+        const d = Math.hypot(tr0.left + cen[i][0] * k - px, tr0.top + cen[i][1] * k - py);
         const f = smooth(clamp(1 - d / 260));
-        c.style.fontVariationSettings = `"wdth" ${(100 + 25 * f).toFixed(1)}, "wght" ${(650 + 250 * f).toFixed(0)}`;
+        setS(c, 'fontVariationSettings', `"wdth" ${(100 + 25 * f).toFixed(1)}, "wght" ${(650 + 250 * f).toFixed(0)}`);
       });
     };
     $('#inicio').addEventListener('pointermove', (e) => { px = e.clientX; py = e.clientY; if (!raf) raf = requestAnimationFrame(apply); });
@@ -689,8 +707,8 @@ function glyph(loops) {
   if (!sec || !wave) return;
   let side = 0;
   loops.push({ el: sec, fn: (t) => {
-    const r = sec.getBoundingClientRect();
-    const p = clamp(-r.top / Math.max(1, r.height - innerHeight));
+    const r = vbox('intro');
+    const p = clamp(-r.top / Math.max(1, r.h - innerHeight));
     const q = ease(clamp((p - 0.28) / 0.55));
     const x0 = lerp(92, 70, q), x1 = lerp(308, 330, q), cy = lerp(200, 170, q), A = 72 * (1 - q);
     let d = '';
@@ -791,8 +809,8 @@ function impScene() {
   }
   let acc = 0, hitT = -1, lastPh3 = -1;
   return {
-    progress() { const r = pin.getBoundingClientRect(); return clamp(-r.top / Math.max(1, pin.offsetHeight - innerHeight)); },
-    visible() { const r = pin.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; },
+    progress() { const r = vbox('imp'); return clamp(-r.top / Math.max(1, r.h - innerHeight)); },
+    visible() { const r = vbox('imp'); return r.bottom > 0 && r.top < innerHeight; },
     render(t, dt, p) {
       const rise = ease(clamp(p / 0.12 + 0.35));                 // las columnas crecen al entrar
       const land = clamp((p - 0.3) / 0.22);                      // el regulador baja
@@ -824,8 +842,9 @@ function impScene() {
       if (land < 0.9) hitT = -1;
       const hit = hitT < 0 || REDUCE ? 0 : Math.exp(-(t - hitT) * 4);
       glow.position.set(0, 1.8, 1.6); glow.intensity = 14 * smooth(clamp((p - 0.5) / 0.1)) + 60 * hit;
-      els.flash.style.opacity = (0.55 * hit).toFixed(3);
-      stick.classList.toggle('reg', land >= 1);
+      const fo = (0.55 * hit).toFixed(3);
+      setS(els.flash, 'opacity', fo); setS(els.flash, 'visibility', hit > 0.002 ? 'visible' : 'hidden');
+      if (stick._reg !== (land >= 1)) { stick._reg = land >= 1; stick.classList.toggle('reg', stick._reg); }
       const rp = clamp((p - 0.5) / 0.26);
       ring.scale.setScalar(0.5 + front); ringMat.opacity = rp > 0 && rp < 1 ? 0.8 * (1 - rp) : 0;
       // cámara
@@ -838,10 +857,10 @@ function impScene() {
 
       // texto, por fases
       const ph2 = smooth(clamp((p - 0.52) / 0.12)), ph3 = smooth(clamp((p - 0.8) / 0.1));
-      els.ru.style.opacity = (1 - ph2).toFixed(3); els.ru.style.transform = `translateY(${(-24 * ph2).toFixed(1)}px)`;
-      els.rr.style.opacity = (ph2 * (1 - ph3)).toFixed(3); els.rr.style.transform = `translateY(${(24 * (1 - ph2) - 24 * ph3).toFixed(1)}px)`;
-      els.fx.style.opacity = (1 - ph2).toFixed(3);
-      els.rrb.style.transform = `scale(${(1 + 0.18 * hit).toFixed(3)})`;
+      setS(els.ru, 'opacity', (1 - ph2).toFixed(3)); setS(els.ru, 'transform', `translateY(${(-24 * ph2).toFixed(1)}px)`);
+      setS(els.rr, 'opacity', (ph2 * (1 - ph3)).toFixed(3)); setS(els.rr, 'transform', `translateY(${(24 * (1 - ph2) - 24 * ph3).toFixed(1)}px)`);
+      setS(els.fx, 'opacity', (1 - ph2).toFixed(3));
+      setS(els.rrb, 'transform', `scale(${(1 + 0.18 * hit).toFixed(3)})`);
       if (Math.abs(ph3 - lastPh3) > 0.002) {
         lastPh3 = ph3;
         els.end.style.opacity = ph3 > 0 ? 1 : 0;
@@ -922,7 +941,7 @@ function duelVar(loops) {
     const batV = (x) => { const u = frac(x * CYC); return 0.95 - 0.18 * u - 0.6 * Math.pow(u, 7); }; // curva de descarga, sin escala
     let lastN = -1;
     loops.push({ el: pinD, fn: () => {
-      const r = pinD.getBoundingClientRect(), p = clamp(-r.top / Math.max(1, pinD.offsetHeight - innerHeight));
+      const r = vbox('duel'), p = clamp(-r.top / Math.max(1, r.h - innerHeight));
       const x = p * 0.999, n = Math.floor(x * CYC), lv = 1 - frac(x * CYC);
       lvl.style.transform = `scaleX(${lv.toFixed(3)})`;
       lvl.style.filter = `saturate(${(0.4 + lv).toFixed(2)})`;
@@ -974,7 +993,9 @@ function duelVar(loops) {
       const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 0.25 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -0.25 : 0;
       if (d) { e.preventDefault(); man = clamp((man ?? cur) + d, 1.25, 15); manP = progress(); }
     });
-    const progress = () => { const r = pinV.getBoundingClientRect(); return clamp(-r.top / Math.max(1, pinV.offsetHeight - innerHeight)); };
+    const progress = () => { const r = vbox('vr'); return clamp(-r.top / Math.max(1, r.h - innerHeight)); };
+    const VM = { H: 0, rh: 0, headB: 0 };
+    measurers.push(() => { VM.H = stage.clientHeight; VM.rh = read.offsetHeight; VM.headB = head.offsetTop + head.offsetHeight + 16; });
     loops.push({ el: pinV, fn: (t, dt) => {
       const p = progress();
       if (man !== null && !drag && Math.abs(p - manP) > 0.03) man = null;   // al volver a hacer scroll manda el scroll
@@ -983,15 +1004,17 @@ function duelVar(loops) {
       const u = uOf(cur), a = lerp(A0, A1, u);
       act.setAttribute('d', u > 0.003 ? arc(A0, a, R) : '');
       nd.setAttribute('transform', `rotate(${a.toFixed(2)} ${cx} ${cy})`);
-      vEl.textContent = cur.toFixed(2);
-      r2El.textContent = (R2(cur) >= 1000 ? (R2(cur) / 1000).toFixed(2) + ' kΩ' : Math.round(R2(cur)) + ' Ω');
-      dial.setAttribute('aria-valuenow', cur.toFixed(2));
-      const lvl = 0.08 + 0.8 * u, H = stage.clientHeight;
-      fill.style.transform = `scaleY(${lvl.toFixed(4)})`;
-      const top = H * (1 - lvl), rh = read.offsetHeight;
-      const headB = head.offsetTop + head.offsetHeight + 16;
+      const cs = cur.toFixed(2);
+      if (vEl._t !== cs) {
+        vEl._t = cs; vEl.textContent = cs;
+        r2El.textContent = (R2(cur) >= 1000 ? (R2(cur) / 1000).toFixed(2) + ' kΩ' : Math.round(R2(cur)) + ' Ω');
+        dial.setAttribute('aria-valuenow', cs);
+      }
+      const lvl = 0.08 + 0.8 * u, H = VM.H, rh = VM.rh, headB = VM.headB;
+      setS(fill, 'transform', `scaleY(${lvl.toFixed(4)})`);
+      const top = H * (1 - lvl);
       const ty = top - 14 - rh > headB ? top - 14 - H : top + rh + 18 - H;   // encima de la línea; si no cabe, debajo
-      read.style.transform = `translateY(${ty.toFixed(1)}px)`;
+      setS(read, 'transform', `translateY(${ty.toFixed(1)}px)`);
     } });
   }
 }
@@ -1012,7 +1035,7 @@ const hero = gl ? heroScene() : null;
 const endS = gl ? creditScene() : null;
 const impS = gl ? impScene() : null;
 
-const theory = $('#teoria'), scene = $('#scene'), heroEl = $('#inicio'), intro = $('#intro');
+const theory = $('#teoria'), scene = $('#scene'), heroEl = $('#inicio'), intro = $('#intro'), glEl = $('#gl');
 const sts = $$('#stages .st'), chips = $$('#chain li'), bars = $('#bars'), hint = $('#hint');
 const NSTEP = 6;
 
@@ -1034,23 +1057,34 @@ if (gl) {
     return { ...c, el, line, ring, dot, evEl: c.ev ? el.querySelector('.ev') : null, w0: -1 };
   });
 }
-function placeCallouts(S, m, imp, t) {
+// medidas de la escena de la teoría relativas a su borde superior (no cambian mientras está fija)
+const TH = { head: 0, stages: 0, sig: 0, h: 0 };
+measurers.push(() => {
+  const sc0 = scene.getBoundingClientRect().top;
+  TH.h = scene.offsetHeight;
+  TH.head = $('.t-head').getBoundingClientRect().bottom - sc0;
+  TH.stages = $('#stages').getBoundingClientRect().top - sc0;
+  TH.sig = sigEl ? sigEl.getBoundingClientRect().top - sc0 : 1e5;
+  cos.forEach((c) => (c.w = c.el.offsetWidth));
+});
+function placeCallouts(S, m, imp, t, tr) {
   const vw = innerWidth, vh = innerHeight, sc = mobile() ? 0.42 : 1;
   const inTheory = clamp((m - 0.85) / 0.15) * (1 - clamp(imp * 3));
-  const hb = $('.t-head').getBoundingClientRect().bottom, sb = mobile() ? Math.min($('#stages').getBoundingClientRect().top, sigEl ? sigEl.getBoundingClientRect().top : vh) : vh * 0.66;
+  const sTop = Math.min(Math.max(tr.top, 0), tr.bottom - (TH.h || vh));   // borde superior de la escena fija
+  const hb = sTop + TH.head, sb = mobile() ? Math.min(sTop + TH.stages, sTop + TH.sig, vh) : vh * 0.66;
   const band = [hb + 34, Math.max(hb + 60, sb - 30)];
   cos.forEach((c) => {
     let w;
     if (c.s === 'i' || c.s === 'c') w = clamp((imp - 0.82) / 0.18);
     else w = mobile() && c.rank > 2 ? 0 : clamp(1 - Math.abs(S - c.s) * 2.6) * inTheory;
     if (w < 0.01) {
-      if (c.w0 !== 0) { c.el.style.opacity = 0; if (c.line) { c.line.style.opacity = 0; c.ring.style.opacity = 0; c.dot.style.opacity = 0; } c.w0 = 0; }
+      if (c.w0 !== 0) { setS(c.el, 'opacity', '0'); if (c.line) { setS(c.line, 'opacity', '0'); setS(c.ring, 'opacity', '0'); setS(c.dot, 'opacity', '0'); } c.w0 = 0; }
       return;
     }
     c.w0 = w;
     const [sx, sy] = gl.project(c);
     let ox = c.off[0] * sc, oy = c.off[1] * (mobile() ? 0.6 : 1);
-    const width = c.el.offsetWidth;
+    const width = c.w || 0;
     let lx = sx + ox, ly = sy + oy, tx;
     if (mobile() && c.s === 'i') { lx = 14; ly = sy - 74; tx = '0'; }
     else if (mobile() && typeof c.s === 'number') {
@@ -1066,8 +1100,8 @@ function placeCallouts(S, m, imp, t) {
     }
     if (c.s === 'c' || c.s === 'i') ly = clamp(ly, 70, vh - 30);
     else if (!mobile()) ly = clamp(ly, band[0], band[1]);
-    c.el.style.opacity = w.toFixed(3);
-    c.el.style.transform = `translate(${lx.toFixed(1)}px, ${ly.toFixed(1)}px) translate(${tx}, -50%)`;
+    setS(c.el, 'opacity', w.toFixed(3));
+    setS(c.el, 'transform', `translate(${lx.toFixed(1)}px, ${ly.toFixed(1)}px) translate(${tx}, -50%)`);
     if (c.line) {
       const ex = c.left ? sx : lx, ey = c.left ? ly + 18 : ly;
       c.line.setAttribute('x1', sx.toFixed(1)); c.line.setAttribute('y1', sy.toFixed(1));
@@ -1101,8 +1135,8 @@ const F2 = (() => {
 function sigDraw(Sv, mv, t) {
   if (!sigEl) return;
   const a = clamp((mv - 0.9) / 0.1) * (1 - clamp((Sv - 4.3) / 0.4));
-  sigEl.style.opacity = a.toFixed(3);
-  sigEl.style.visibility = a > 0.01 ? 'visible' : 'hidden';
+  setS(sigEl, 'opacity', a.toFixed(3));
+  setS(sigEl, 'visibility', a > 0.01 ? 'visible' : 'hidden');
   if (a < 0.01) return;
   const k = Math.min(3, Math.floor(Sv)), e = smooth(clamp(Sv - k));
   const path = (off) => {
@@ -1117,23 +1151,25 @@ function sigDraw(Sv, mv, t) {
   sigIn.setAttribute('d', path(0));
   sigOut.setAttribute('d', path(1));
 }
+const barSpans = bars ? $$('.bar span', bars) : [];
 function updateDom(Sv) {
   for (let i = 0; i < NSTEP; i++) {
     const a = clamp(1 - Math.abs(Sv - i) * 2.2), y = (i - Sv) * 30;
-    sts[i].style.opacity = a.toFixed(3);
-    sts[i].style.transform = `translateY(${y.toFixed(1)}px)`;
-    sts[i].style.visibility = a > 0.01 ? 'visible' : 'hidden';
+    setS(sts[i], 'opacity', a.toFixed(3));
+    setS(sts[i], 'visibility', a > 0.01 ? 'visible' : 'hidden');
+    if (a > 0.01) setS(sts[i], 'transform', `translateY(${y.toFixed(1)}px)`);
   }
   const b = clamp((Sv - 4.4) / 0.5);
-  bars.style.opacity = b.toFixed(3);
-  bars.style.visibility = b > 0.01 ? 'visible' : 'hidden';
-  bars.querySelectorAll('.bar span').forEach((s) => (s.style.transform = `scaleY(${ease(b).toFixed(3)})`));
+  setS(bars, 'opacity', b.toFixed(3));
+  setS(bars, 'visibility', b > 0.01 ? 'visible' : 'hidden');
+  const bs = `scaleY(${ease(b).toFixed(3)})`;
+  barSpans.forEach((sp) => setS(sp, 'transform', bs));
   const k = Math.round(Sv);
   if (k !== lastK) {
     lastK = k;
     chips.forEach((c, i) => { c.classList.toggle('on', i === k || k === 5); c.classList.toggle('done', i < k && k !== 5); });
   }
-  hint.style.opacity = Sv < 0.15 ? 1 : 0;
+  setS(hint, 'opacity', Sv < 0.15 ? '1' : '0');
 }
 
 let T = REDUCE ? 2.2 : 0, last = performance.now();
@@ -1150,13 +1186,13 @@ function frame(now) {
   updateDom(S);
   const showMain = tr.bottom > 0 && tr.top < vh;
   if (gl) {
-    $('#gl').style.visibility = showMain ? 'visible' : 'hidden';
-    coLayer.style.visibility = showMain ? 'visible' : 'hidden';
+    setS(glEl, 'visibility', showMain ? 'visible' : 'hidden');
+    setS(coLayer, 'visibility', showMain ? 'visible' : 'hidden');
     if (showMain) {
       Object.assign(gl.st, { m, S, exit: imp });
       sigDraw(S, m, T);
       gl.render(T);
-      placeCallouts(S, m, imp, T);
+      placeCallouts(S, m, imp, T, tr);
     }
   }
   if (hero) {
@@ -1220,12 +1256,15 @@ function chrome() {
     if (lenis) lenis.scrollTo(y, { duration: 1.6 }); else scrollTo({ top: y, behavior: REDUCE ? 'auto' : 'smooth' });
   }));
   const links = $$('[data-nav]'), secs = links.map((a) => $('#' + a.dataset.nav));
-  setInterval(() => {
-    const mid = innerHeight * 0.45;
-    let on = -1;
-    secs.forEach((s, i) => { const r = s.getBoundingClientRect(); if (r.top <= mid && r.bottom > mid) on = i; });
-    links.forEach((a, i) => a.classList.toggle('on', i === on));
-  }, 200);
+  // la sección activa es la que cruza la línea al 45 % de la altura de la ventana
+  if ('IntersectionObserver' in window) {
+    const hit = new Set();
+    const io = new IntersectionObserver((es) => {
+      es.forEach((e) => (e.isIntersecting ? hit.add(e.target) : hit.delete(e.target)));
+      links.forEach((a, i) => a.classList.toggle('on', hit.has(secs[i])));
+    }, { rootMargin: '-45% 0px -55% 0px', threshold: 0 });
+    secs.forEach((s) => s && io.observe(s));
+  }
   const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle('in-view', e.isIntersecting)), { threshold: 0.3 }) : null;
 }
 
