@@ -724,7 +724,7 @@ function zoneFx() {
   // aplicaciones: se abre como un círculo que crece
   G.fromTo('#aplicaciones', { clipPath: 'circle(10% at 50% 0%)' }, { clipPath: 'circle(150% at 50% 0%)', ease: 'none', scrollTrigger: { trigger: '#aplicaciones', start: 'top bottom', end: 'top top', scrub: true } });
   // cierre: sube y se asienta
-  G.from('.end-in > *', { y: 90, opacity: 0, duration: 1.2, ease: 'expo.out', stagger: 0.1, scrollTrigger: { trigger: '.end', start: 'top 75%' } });
+  G.from('.end-meta', { y: 40, opacity: 0, duration: 1, ease: 'expo.out', scrollTrigger: { trigger: '.end', start: 'top 40%' } });
 }
 
 // ============================================================ Partes 2D
@@ -740,18 +740,41 @@ function parts2d(loops) {
     }
     mark.setAttribute('d', d);
   } });
-  const endWave = $('#end-wave');
-  if (endWave) loops.push({ el: endWave.closest('svg'), fn: (t) => {
-    let d = '';
-    for (let i = 0; i <= 300; i++) {
-      const u = i / 300, x = u * 1200, ph = 2 * Math.PI * (u * 9 - t * 0.5), s = Math.sin(ph);
-      const y1 = 70 * s, y2 = Math.max(0, 70 * Math.abs(s)), y3 = Math.max(y2, 64 - 18 * frac(u * 18 - t)), y4 = 34;
+  // cierre: la onda (alterna → rectificada → filtrada → continua) se dibuja con el scroll; cuando la
+  // corriente llega, el crédito se enciende letra por letra y queda una ola de luz que lo recorre
+  const endWave = $('#end-wave'), endEl = $('#final');
+  if (endWave && endEl) {
+    const tip = $('#end-tip'), credit = $('.end-credit'), meta = $$('.end-meta [data-to]');
+    let chs = [], typed = false;
+    const yAt = (u, t) => {
+      const ph = 2 * Math.PI * (u * 9 - t * 0.5), sn = Math.sin(ph);
+      const y1 = 70 * sn, y2 = Math.max(0, 70 * Math.abs(sn)), y3 = Math.max(y2, 64 - 18 * frac(u * 18 - t)), y4 = 34;
       const k1 = smooth(clamp((u - 0.22) / 0.06)), k2 = smooth(clamp((u - 0.44) / 0.06)), k3 = smooth(clamp((u - 0.66) / 0.06));
-      const y = lerp(lerp(lerp(y1, y2, k1), y3, k2), y4, k3);
-      d += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + (95 - y).toFixed(1);
-    }
-    endWave.setAttribute('d', d);
-  } });
+      return 95 - lerp(lerp(lerp(y1, y2, k1), y3, k2), y4, k3);
+    };
+    loops.push({ el: endEl, fn: (t) => {
+      const q = REDUCE ? 1 : clamp(1 - endEl.getBoundingClientRect().top / innerHeight);
+      const reach = clamp(q * 1.25);
+      let d = '';
+      const n = Math.max(1, Math.round(300 * reach));
+      for (let i = 0; i <= n; i++) { const u = i / 300; d += (i ? 'L' : 'M') + (u * 1200).toFixed(1) + ' ' + yAt(u, t).toFixed(1); }
+      endWave.setAttribute('d', d);
+      const svg = endWave.ownerSVGElement, bw = svg.clientWidth, bh = svg.clientHeight;
+      tip.style.transform = `translate(${(reach * bw).toFixed(1)}px, ${(yAt(reach, t) / 180 * bh).toFixed(1)}px) scale(${(1 + 0.25 * Math.sin(t * 6)).toFixed(3)})`;
+      tip.style.opacity = reach > 0.01 ? 1 : 0;
+      endEl.style.setProperty('--glow', (0.35 * clamp((q - 0.6) / 0.4)).toFixed(3));
+      if (!chs.length) chs = $$('.ch', credit);
+      const lit = clamp((q - 0.55) / 0.4), N = chs.length;
+      chs.forEach((c, i) => {
+        const on = clamp(lit * 1.5 - (i / N) * 0.5);
+        const sh = lit >= 1 ? Math.pow(Math.max(0, Math.sin(t * 1.4 - i * 0.16)), 10) : 0;   // ola de luz azul
+        const a = 0.14 + 0.86 * on;
+        c.style.color = sh > 0.02 ? `rgb(${Math.round(255 - 101 * sh)},${Math.round(255 - 89 * sh)},255)` : `rgba(255,255,255,${a.toFixed(3)})`;
+        c.style.textShadow = sh > 0.02 ? `0 0 ${(24 * sh).toFixed(1)}px rgba(77,99,255,${(0.9 * sh).toFixed(2)})` : '';
+      });
+      if (!typed && q > 0.85) { typed = true; meta.forEach((m, i) => setTimeout(() => scramble(m, m.dataset.to, 0.9), i * 200)); }
+    } });
+  }
   const vEl = $('#bench-v'), knob = $('#bench-knob');
   if (vEl && knob) {
     const VALS = [3.3, 5, 9, 12, 15];
