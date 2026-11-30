@@ -76,5 +76,8 @@ if (Q.has('bench')) {
     box.textContent = `Resultado (también en la consola), recorrido ${Math.round((bench.reach || 0) * 100)} %\n` + pad('Sección', 15) + pad('fps', 7) + pad('p95', 8) + pad('>25', 6) + '>33\n'
       + rows.map((r) => pad(r['Sección'], 15) + pad(r.fps, 7) + pad(r['p95 ms'], 8) + pad(r['>25 ms'], 6) + r['>33 ms']).join('\n');
   };
-  if (document.readyState === 'complete') setTimeout(go, 2500); else addEventListener('load', () => setTimeout(go, 2500));
+  // el recorrido empieza cuando ya se crearon las escenas diferidas (o a los 12 s como mucho)
+  const t00 = performance.now();
+  const wait = () => ((window.__impReady && window.__endReady) || performance.now() - t00 > 12000 ? setTimeout(go, 1000) : setTimeout(wait, 200));
+  if (document.readyState === 'complete') wait(); else addEventListener('load', wait);
 }

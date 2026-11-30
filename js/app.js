@@ -1130,7 +1130,12 @@ if (gl) {
   };
   near('#importancia', mkImp); near('#final', mkEnd);
   const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 2500 }) : (f) => setTimeout(f, 600);
-  idle(() => { mkImp(); idle(mkEnd); });
+  // se crean cuando el navegador está libre y la persona no está haciendo scroll (medio segundo quieto),
+  // para que el frame que cuesta crearlas no caiga en medio de un movimiento
+  let lastScroll = 0;
+  addEventListener('scroll', () => (lastScroll = performance.now()), { passive: true });
+  const whenQuiet = (f) => idle(() => (performance.now() - lastScroll > 500 ? f() : setTimeout(() => whenQuiet(f), 300)));
+  whenQuiet(() => { mkImp(); window.__impReady = true; whenQuiet(() => { mkEnd(); window.__endReady = true; }); });
 }
 
 const theory = $('#teoria'), scene = $('#scene'), heroEl = $('#inicio'), intro = $('#intro'), glEl = $('#gl');
