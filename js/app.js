@@ -737,10 +737,15 @@ function typeFx() {
 // ============================================================ Declaración: alterna → continua
 function scramble(el, to, dur = 0.7) {
   if (REDUCE) { el.textContent = to; return; }
-  clearInterval(el._t);
+  if (el._t) { if (HAS_GSAP) G.ticker.remove(el._t); else clearInterval(el._t); el._t = null; }
   const from = el.textContent, pool = '0123456789.,V~', n = Math.max(from.length, to.length), t0 = performance.now();
-  el._t = setInterval(() => {
-    const k = clamp((performance.now() - t0) / (dur * 1000));
+  let lastW = 0;
+  const stop = () => { if (HAS_GSAP) G.ticker.remove(step); else clearInterval(el._t); el._t = null; };
+  const step = () => {
+    const now = performance.now();
+    if (HAS_GSAP && now - lastW < 32) return;
+    lastW = now;
+    const k = clamp((now - t0) / (dur * 1000));
     let out = '';
     for (let i = 0; i < n; i++) {
       const ch = to[i] || '';
@@ -748,25 +753,26 @@ function scramble(el, to, dur = 0.7) {
       else out += ch === ' ' ? ' ' : pool[Math.floor(Math.random() * pool.length)];
     }
     el.textContent = out.trimEnd();
-    if (k >= 1) { clearInterval(el._t); el.textContent = to; }
-  }, 32);
+    if (k >= 1) { stop(); el.textContent = to; }
+  };
+  if (HAS_GSAP) { el._t = step; G.ticker.add(step); } else el._t = setInterval(step, 32);
 }
 function glyph(loops) {
   const sec = $('#intro'), wave = $('#g-wave'), ring = $('#g-ring'), dash = $('#g-dash'), lab = $('#g-lab');
   const rk = $('#rd-k'), rv = $('#rd-v'), rs = $('#rd-s');
   if (!sec || !wave) return;
   let side = 0;
+  const gbuf = new Array(141);
   loops.push({ key: 'intro', fn: (t) => {
     const r = vbox('intro');
     const p = clamp(-r.top / Math.max(1, r.h - innerHeight));
     const q = ease(clamp((p - 0.28) / 0.55));
     const x0 = lerp(92, 70, q), x1 = lerp(308, 330, q), cy = lerp(200, 170, q), A = 72 * (1 - q);
-    let d = '';
     for (let i = 0; i <= 140; i++) {
       const u = i / 140;
-      d += (i ? 'L' : 'M') + lerp(x0, x1, u).toFixed(1) + ' ' + (cy - A * Math.sin(2 * Math.PI * (u * 1.5 - t * 0.45))).toFixed(1);
+      gbuf[i] = (i ? 'L' : 'M') + lerp(x0, x1, u).toFixed(1) + ' ' + (cy - A * Math.sin(2 * Math.PI * (u * 1.5 - t * 0.45))).toFixed(1);
     }
-    wave.setAttribute('d', d);
+    wave.setAttribute('d', gbuf.join(''));
     ring.style.strokeDashoffset = (1068.1 * q).toFixed(1);
     ring.style.opacity = (1 - 0.4 * q).toFixed(3);
     dash.style.opacity = clamp((q - 0.35) / 0.4).toFixed(3);
@@ -960,14 +966,14 @@ function zoneFx() {
 const R2 = (v) => (v - 1.25) / (1.25 / 240 + 50e-6); // Ω, incluye I_ADJ · R2
 function parts2d(loops) {
   const mark = $('#mark');
+  const mbuf = new Array(41);
   if (mark) loops.push({ el: null, fn: (t) => {
-    let d = '';
     for (let i = 0; i <= 40; i++) {
       const u = i / 40, x = 3 + u * 54, flat = smooth(clamp((u - 0.45) / 0.3));
       const y = 12 - (1 - flat) * 8 * Math.sin(2 * Math.PI * (u * 2.2 - t * 0.6));
-      d += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+      mbuf[i] = (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
     }
-    mark.setAttribute('d', d);
+    mark.setAttribute('d', mbuf.join(''));
   } });
   const vEl = $('#bench-v'), knob = $('#bench-knob');
   if (vEl && knob) {
@@ -998,9 +1004,12 @@ function duelVar(loops) {
     };
     const CYC = 4.2, Yv = (u) => 18 + (1 - u) * 110;
     const batV = (x) => { const u = frac(x * CYC); return 0.95 - 0.18 * u - 0.6 * Math.pow(u, 7); }; // curva de descarga, sin escala
-    let lastN = -1;
+    let lastN = -1, lastP = -1;
+    const dbuf = [];
     loops.push({ key: 'duel', fn: () => {
       const r = vbox('duel'), p = clamp(-r.top / Math.max(1, r.h - innerHeight));
+      if (p === lastP) return;
+      lastP = p;
       const x = p * 0.999, n = Math.floor(x * CYC), lv = 1 - frac(x * CYC);
       setS(lvl, 'transform', `scaleX(${lv.toFixed(3)})`);
       const rgb = satRGB(+(0.4 + lv).toFixed(2));
@@ -1014,10 +1023,10 @@ function duelVar(loops) {
         pile.forEach((el, i) => el.classList.toggle('on', i < n));
       }
       tEl.style.transform = `scaleX(${p.toFixed(3)})`;
-      let db = '';
       const steps = Math.max(2, Math.round(p * 240));
-      for (let i = 0; i <= steps; i++) { const u = (i / 240); db += (i ? 'L' : 'M') + (u * 1200).toFixed(1) + ' ' + Yv(batV(Math.min(u, 0.999))).toFixed(1); }
-      trB.setAttribute('d', db);
+      for (let i = 0; i <= steps; i++) { const u = (i / 240); dbuf[i] = (i ? 'L' : 'M') + (u * 1200).toFixed(1) + ' ' + Yv(batV(Math.min(u, 0.999))).toFixed(1); }
+      dbuf.length = steps + 1;
+      trB.setAttribute('d', dbuf.join(''));
       const dn = `M0 ${Yv(0.97)}H${(p * 1200).toFixed(1)}`;
       setA(trN, 'd', dn); setA(trG[0], 'd', dn); setA(trG[1], 'd', dn);
       dB.setAttribute('cx', (p * 1200).toFixed(1)); dB.setAttribute('cy', Yv(batV(x)).toFixed(1));
@@ -1204,6 +1213,7 @@ const F2 = (() => {
   const filt = (tt) => Math.max(rect(tt), PEAK - RIP * frac(2 * tt - 0.5));
   return [(tt) => A_PRI * s(tt), (tt) => A_SEC * s(tt), rect, filt, () => FLAT, () => FLAT];
 })();
+const SBUF = new Array(161);
 function sigDraw(Sv, mv, t) {
   if (!sigEl) return;
   const a = clamp((mv - 0.9) / 0.1) * (1 - clamp((Sv - 4.3) / 0.4));
@@ -1212,13 +1222,13 @@ function sigDraw(Sv, mv, t) {
   if (a < 0.01) return;
   const k = Math.min(3, Math.floor(Sv)), e = smooth(clamp(Sv - k));
   const path = (off) => {
-    let d = '';
+    const fa = F2[k + off], fb = F2[k + 1 + off];
     for (let i = 0; i <= 160; i++) {
       const u = i / 160, tt = t * 0.45 - u * 3;
-      const v = lerp(F2[k + off](tt), F2[k + 1 + off](tt), e);
-      d += (i ? 'L' : 'M') + (u * 400).toFixed(1) + ' ' + (60 - v * 32).toFixed(1);
+      const v = lerp(fa(tt), fb(tt), e);
+      SBUF[i] = (i ? 'L' : 'M') + (u * 400).toFixed(1) + ' ' + (60 - v * 32).toFixed(1);
     }
-    return d;
+    return SBUF.join('');
   };
   sigIn.setAttribute('d', path(0));
   sigOut.setAttribute('d', path(1));
