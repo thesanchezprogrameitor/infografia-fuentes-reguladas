@@ -166,11 +166,12 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .imp-read .ru b { color: var(--heat); }
 .imp-read .rr { opacity: 0; }
 .imp-read .rr b { color: #7d8dff; text-shadow: 0 0 40px rgba(77, 99, 255, .55); }
-.imp-read .tag { padding: 4px 10px; border-radius: 999px; background: var(--heat); color: #fff; letter-spacing: .04em; }
+.imp-read .tag { position: relative; padding: 4px 10px; border-radius: 999px; background: var(--heat); color: #fff; letter-spacing: .04em; }
+.imp-read .tag::after { content: ""; position: absolute; inset: -6px; z-index: -1; border-radius: 999px; background: rgba(255, 90, 31, .25); opacity: 0; transform: scale(.86); animation: tagp 1s ease-in-out infinite; }
 .imp-fx { list-style: none; display: grid; gap: 10px; text-align: right; font-size: clamp(.95rem, .85rem + .3vw, 1.15rem); color: rgba(255, 255, 255, .8); }
 .imp-fx small { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--heat); }
 .imp-end { position: absolute; left: 0; right: 0; bottom: 0; opacity: 0; font-weight: 700; font-size: clamp(2rem, 1rem + 3.4vw, 5.2rem); line-height: .92; letter-spacing: -.04em; text-transform: uppercase; color: #fff; font-variation-settings: "wdth" 112; max-width: 12em; }
-.imp-flash { position: absolute; inset: 0; z-index: 1; opacity: 0; pointer-events: none; background: radial-gradient(60% 55% at 50% 55%, rgba(125, 141, 255, .9), rgba(77, 99, 255, .25) 45%, transparent 75%); mix-blend-mode: screen; }
+.imp-flash { position: absolute; inset: 0; z-index: 1; opacity: 0; visibility: hidden; pointer-events: none; background: radial-gradient(60% 55% at 50% 55%, rgba(125, 141, 255, .9), rgba(77, 99, 255, .25) 45%, transparent 75%); mix-blend-mode: screen; }
 #imp-lead em { font-style: normal; }
 #imp-lead .def { color: #7d8dff; }
 #imp-lead .jit { color: var(--heat); }
@@ -180,13 +181,12 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .imp-read .ru b { animation-duration: .2s; }
 .imp-stick.reg #imp-lead .jit .ch { animation: none; }
 @keyframes jit { 0% { transform: translate(0, 0); } 25% { transform: translate(-2px, 1px); } 50% { transform: translate(1px, -2px); } 75% { transform: translate(2px, 1px); } }
-.imp-read .tag { animation: tag 1s ease-in-out infinite; }
-@keyframes tag { 50% { box-shadow: 0 0 0 6px rgba(255, 90, 31, .25); } }
+@keyframes tagp { 50% { opacity: 1; transform: scale(1); } }
 .imp-read .rr b { display: inline-block; transform-origin: 0 100%; }
 .imp-end { perspective: 800px; }
 .imp-end .ch { display: inline-block; opacity: 0; }
 .imp-end em { font-style: normal; color: #7d8dff; }
-@media (prefers-reduced-motion: reduce) { #imp-lead .jit .ch, .imp-read .ru b, .imp-read .tag { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #imp-lead .jit .ch, .imp-read .ru b, .imp-read .tag::after { animation: none; } }
 
 /* ---------- Batería o red: duelo ---------- */
 .duel-pin { position: relative; height: 300svh; }
@@ -209,7 +209,7 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .net .tally b { color: #7d8dff; text-shadow: 0 0 30px rgba(77, 99, 255, .6); }
 .cell { align-self: center; justify-self: center; display: flex; align-items: center; width: min(78%, 360px); }
 .cell-body { position: relative; flex: 1; aspect-ratio: 2.1; border: 3px solid rgba(255, 255, 255, .85); border-radius: 18px; padding: 8px; }
-.cell-lvl { height: 100%; border-radius: 10px; background: var(--heat); transform-origin: 0 50%; box-shadow: 0 0 40px rgba(255, 90, 31, .45); }
+.cell-lvl { height: 100%; border-radius: 10px; background: var(--heat); transform-origin: 0 50%; box-shadow: 0 0 40px rgba(255, 90, 31, .45); will-change: transform; }
 .cell-pct { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: clamp(1.1rem, .8rem + 1vw, 1.8rem); color: #fff; mix-blend-mode: difference; }
 .cell-tip { width: 12px; height: 34%; border-radius: 0 6px 6px 0; background: rgba(255, 255, 255, .85); margin-left: 4px; }
 .cell.swap { animation: swap .5s var(--ease); }
@@ -227,7 +227,10 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .duel-chart .base { stroke: rgba(255, 255, 255, .14); vector-effect: non-scaling-stroke; }
 .duel-chart .tb, .duel-chart .tn { fill: none; stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .duel-chart .tb { stroke: var(--heat); }
-.duel-chart .tn { stroke: #4d63ff; filter: drop-shadow(0 0 6px rgba(77, 99, 255, .8)); }
+.duel-chart .tn { stroke: #4d63ff; }
+.duel-chart .tn-g1, .duel-chart .tn-g2 { fill: none; stroke: #4d63ff; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.duel-chart .tn-g1 { stroke-width: 15; opacity: .12; }
+.duel-chart .tn-g2 { stroke-width: 8; opacity: .3; }
 .duel-chart .db { fill: var(--heat); }
 .duel-chart .dn { fill: #7d8dff; }
 
@@ -246,7 +249,10 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 #var-dial:active { cursor: grabbing; }
 #var-dial:focus-visible .kn { stroke: #fff; stroke-width: 3; }
 #var-dial .trk { fill: none; stroke: rgba(255, 255, 255, .12); stroke-width: 16; stroke-linecap: round; }
-#var-dial .act { fill: none; stroke: #4d63ff; stroke-width: 16; stroke-linecap: round; filter: drop-shadow(0 0 8px rgba(77, 99, 255, .9)); }
+#var-dial .act { fill: none; stroke: #4d63ff; stroke-width: 16; stroke-linecap: round; }
+#var-dial .act-g1, #var-dial .act-g2 { fill: none; stroke: #4d63ff; stroke-linecap: round; }
+#var-dial .act-g1 { stroke-width: 34; opacity: .14; }
+#var-dial .act-g2 { stroke-width: 24; opacity: .32; }
 #var-dial .tk { stroke: rgba(255, 255, 255, .3); stroke-width: 2; }
 #var-dial .kn { fill: #1a1c26; }
 #var-dial .kr { fill: none; stroke: rgba(255, 255, 255, .08); stroke-width: 10; }
@@ -396,3 +402,6 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
   .in-view .bvr-art .lvl { animation: none; transform: scaleX(.45); }
   .statement .big .w, .imp-end .w { opacity: 1 !important; }
 }
+
+/* animaciones en pausa fuera de pantalla (la clase la pone un IntersectionObserver) */
+.anim-off, .anim-off * { animation-play-state: paused !important; }

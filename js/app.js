@@ -37,7 +37,7 @@ const mobile = () => innerWidth < 900;
 let lenisRef = null;
 const scrollPos = () => (lenisRef ? lenisRef.animatedScroll : scrollY);
 const BOX = {};
-const BOX_SEL = { theory: '#teoria', intro: '#intro', hero: '#inicio', imp: '#imp-pin', duel: '#duel-pin', vr: '#var-pin', fin: '#final' };
+const BOX_SEL = { theory: '#teoria', intro: '#intro', hero: '#inicio', imp: '#imp-pin', duel: '#duel-pin', vr: '#var-pin', apps: '#aplicaciones', fin: '#final' };
 const measurers = [];
 function measure() {
   const sy = scrollY;
@@ -49,6 +49,8 @@ function measure() {
   }
   measurers.forEach((f) => f());
 }
+// ¿la sección está en pantalla (con un margen)? Sale de la caché, sin observadores ni lecturas de layout
+const inView = (k, m = 60) => { const b = vbox(k); return b.bottom > -m && b.top < innerHeight + m; };
 // escribe una propiedad de estilo solo si el valor cambió
 function setS(el, prop, v) {
   const m = el._sv || (el._sv = {});
@@ -706,7 +708,7 @@ function glyph(loops) {
   const rk = $('#rd-k'), rv = $('#rd-v'), rs = $('#rd-s');
   if (!sec || !wave) return;
   let side = 0;
-  loops.push({ el: sec, fn: (t) => {
+  loops.push({ key: 'intro', fn: (t) => {
     const r = vbox('intro');
     const p = clamp(-r.top / Math.max(1, r.h - innerHeight));
     const q = ease(clamp((p - 0.28) / 0.55));
@@ -921,7 +923,7 @@ function parts2d(loops) {
   if (vEl && knob) {
     const VALS = [3.3, 5, 9, 12, 15];
     let cur = 5, from = 5, to = 5, t0 = 0, idx = 1;
-    loops.push({ el: vEl.closest('svg'), fn: (t) => {
+    loops.push({ key: 'apps', fn: (t) => {
       if (REDUCE) return;
       if (t - t0 > 2.6) { from = cur; idx = (idx + 1) % VALS.length; to = VALS[idx]; t0 = t; }
       cur = lerp(from, to, smooth(clamp((t - t0) / 1.1)));
@@ -936,16 +938,26 @@ function duelVar(loops) {
   const pinD = $('#duel-pin');
   if (pinD) {
     const lvl = $('#bat-lvl'), pct = $('#bat-pct'), nEl = $('#bat-n'), cell = $('.cell'), pile = $$('.pile span');
-    const trB = $('#tr-bat'), trN = $('#tr-net'), dB = $('#dot-bat'), dN = $('#dot-net'), tEl = $('#duel-t');
+    const trB = $('#tr-bat'), trN = $('#tr-net'), trG = [$('#tr-net-g1'), $('#tr-net-g2')], dB = $('#dot-bat'), dN = $('#dot-net'), tEl = $('#duel-t');
+    // color del nivel: misma matriz que filter: saturate(s) aplicada al naranja y a su sombra
+    const satRGB = (s) => {
+      const R = 255, Gc = 90, B = 31, q = (v) => Math.round(clamp(v, 0, 255));
+      return [q((0.213 + 0.787 * s) * R + (0.715 - 0.715 * s) * Gc + (0.072 - 0.072 * s) * B),
+        q((0.213 - 0.213 * s) * R + (0.715 + 0.285 * s) * Gc + (0.072 - 0.072 * s) * B),
+        q((0.213 - 0.213 * s) * R + (0.715 - 0.715 * s) * Gc + (0.072 + 0.928 * s) * B)].join(',');
+    };
     const CYC = 4.2, Yv = (u) => 18 + (1 - u) * 110;
     const batV = (x) => { const u = frac(x * CYC); return 0.95 - 0.18 * u - 0.6 * Math.pow(u, 7); }; // curva de descarga, sin escala
     let lastN = -1;
-    loops.push({ el: pinD, fn: () => {
+    loops.push({ key: 'duel', fn: () => {
       const r = vbox('duel'), p = clamp(-r.top / Math.max(1, r.h - innerHeight));
       const x = p * 0.999, n = Math.floor(x * CYC), lv = 1 - frac(x * CYC);
-      lvl.style.transform = `scaleX(${lv.toFixed(3)})`;
-      lvl.style.filter = `saturate(${(0.4 + lv).toFixed(2)})`;
-      pct.textContent = Math.round(lv * 100) + ' %';
+      setS(lvl, 'transform', `scaleX(${lv.toFixed(3)})`);
+      const rgb = satRGB(+(0.4 + lv).toFixed(2));
+      setS(lvl, 'backgroundColor', `rgb(${rgb})`);
+      setS(lvl, 'boxShadow', `0 0 40px rgba(${rgb},.45)`);
+      const pc = Math.round(lv * 100) + ' %';
+      if (pct._t !== pc) { pct._t = pc; pct.textContent = pc; }
       if (n !== lastN) {
         if (lastN >= 0 && n > lastN) { cell.classList.remove('swap'); void cell.offsetWidth; cell.classList.add('swap'); }
         lastN = n; nEl.textContent = n;
@@ -956,7 +968,8 @@ function duelVar(loops) {
       const steps = Math.max(2, Math.round(p * 240));
       for (let i = 0; i <= steps; i++) { const u = (i / 240); db += (i ? 'L' : 'M') + (u * 1200).toFixed(1) + ' ' + Yv(batV(Math.min(u, 0.999))).toFixed(1); }
       trB.setAttribute('d', db);
-      trN.setAttribute('d', `M0 ${Yv(0.97)}H${(p * 1200).toFixed(1)}`);
+      const dn = `M0 ${Yv(0.97)}H${(p * 1200).toFixed(1)}`;
+      setA(trN, 'd', dn); setA(trG[0], 'd', dn); setA(trG[1], 'd', dn);
       dB.setAttribute('cx', (p * 1200).toFixed(1)); dB.setAttribute('cy', Yv(batV(x)).toFixed(1));
       dN.setAttribute('cx', (p * 1200).toFixed(1)); dN.setAttribute('cy', Yv(0.97));
     } });
@@ -968,6 +981,7 @@ function duelVar(loops) {
     const pt = (a, rr) => [cx + rr * Math.sin(a * Math.PI / 180), cy - rr * Math.cos(a * Math.PI / 180)];
     const arc = (a, b, rr) => { const p = pt(a, rr), q = pt(b, rr); return `M${p[0].toFixed(1)} ${p[1].toFixed(1)}A${rr} ${rr} 0 ${b - a > 180 ? 1 : 0} 1 ${q[0].toFixed(1)} ${q[1].toFixed(1)}`; };
     svgEl('path', { class: 'trk', d: arc(A0, A1, R) }, dial);
+    const actG = [svgEl('path', { class: 'act-g1' }, dial), svgEl('path', { class: 'act-g2' }, dial)];
     const act = svgEl('path', { class: 'act' }, dial);
     for (let i = 0; i <= 22; i++) { const a = lerp(A0, A1, i / 22), q = pt(a, R + 16), w = pt(a, R + (i % 11 === 0 ? 30 : 22)); svgEl('line', { class: 'tk', x1: q[0], y1: q[1], x2: w[0], y2: w[1] }, dial); }
     const e0 = pt(A0, R + 40), e1 = pt(A1, R + 40);
@@ -996,13 +1010,14 @@ function duelVar(loops) {
     const progress = () => { const r = vbox('vr'); return clamp(-r.top / Math.max(1, r.h - innerHeight)); };
     const VM = { H: 0, rh: 0, headB: 0 };
     measurers.push(() => { VM.H = stage.clientHeight; VM.rh = read.offsetHeight; VM.headB = head.offsetTop + head.offsetHeight + 16; });
-    loops.push({ el: pinV, fn: (t, dt) => {
+    loops.push({ key: 'vr', fn: (t, dt) => {
       const p = progress();
       if (man !== null && !drag && Math.abs(p - manP) > 0.03) man = null;   // al volver a hacer scroll manda el scroll
       const target = man !== null ? man : 1.25 + 13.75 * smooth(clamp((p - 0.08) / 0.84));
       cur += (target - cur) * (REDUCE || NOLENIS ? 1 : 1 - Math.exp(-dt * 9));
       const u = uOf(cur), a = lerp(A0, A1, u);
-      act.setAttribute('d', u > 0.003 ? arc(A0, a, R) : '');
+      const ad = u > 0.003 ? arc(A0, a, R) : '';
+      setA(act, 'd', ad); setA(actG[0], 'd', ad); setA(actG[1], 'd', ad);
       nd.setAttribute('transform', `rotate(${a.toFixed(2)} ${cx} ${cy})`);
       const cs = cur.toFixed(2);
       if (vEl._t !== cs) {
@@ -1024,11 +1039,6 @@ const loops = [];
 parts2d(loops);
 glyph(loops);
 duelVar(loops);
-loops.forEach((l) => {
-  l.vis = !l.el;
-  if (l.el && 'IntersectionObserver' in window) new IntersectionObserver((e) => { l.vis = e[0].isIntersecting; }, { rootMargin: '60px' }).observe(l.el);
-  else l.vis = true;
-});
 
 const gl = mainScene();
 const hero = gl ? heroScene() : null;
@@ -1201,7 +1211,7 @@ function frame(now) {
   }
   if (impS && impS.visible()) impS.render(T, dt, impS.progress());
   if (endS) endS.render(T);
-  for (const l of loops) if (l.vis) l.fn(T, dt);
+  for (const l of loops) if (!l.key || inView(l.key)) l.fn(T, dt);
   if (!HAS_GSAP) requestAnimationFrame(frame);
 }
 
@@ -1224,7 +1234,7 @@ function appsTrack(loops) {
   // el título respira: una ola de ancho y peso que corre por las letras; con la velocidad del scroll se estira
   // y el carrusel se inclina en la dirección del movimiento
   let chs = [], sk = 0, stretch = 0;
-  const item = { el: pin, vis: false, fn: (t, dt) => {
+  const item = { key: 'apps', fn: (t, dt) => {
     if (!chs.length) chs = $$('.ch', title);
     const v = tw.scrollTrigger ? tw.scrollTrigger.getVelocity() : 0;
     sk += (clamp(-v / 260, -7, 7) - sk) * Math.min(1, dt * 6);
@@ -1237,7 +1247,6 @@ function appsTrack(loops) {
     });
   } };
   loops.push(item);
-  if ('IntersectionObserver' in window) new IntersectionObserver((e) => { item.vis = e[0].isIntersecting; }, { rootMargin: '60px' }).observe(pin); else item.vis = true;
 }
 
 // ============================================================ Navegación y scroll suave
@@ -1265,7 +1274,10 @@ function chrome() {
     }, { rootMargin: '-45% 0px -55% 0px', threshold: 0 });
     secs.forEach((s) => s && io.observe(s));
   }
-  const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle('in-view', e.isIntersecting)), { threshold: 0.3 }) : null;
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle('anim-off', !e.isIntersecting)), { rootMargin: '80px' });
+    ['#imp-stick', '#duel', '.apps-pin', '#scene', '#var'].forEach((sel) => { const el = $(sel); if (el) io.observe(el); });
+  }
 }
 
 // ============================================================ Entrada de la portada
