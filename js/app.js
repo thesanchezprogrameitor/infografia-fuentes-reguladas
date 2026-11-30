@@ -31,6 +31,32 @@ function svgEl(tag, attrs, parent) {
 }
 const mobile = () => innerWidth < 900;
 
+// ============================================================ Scroll y medidas cacheadas
+// Las posiciones de las secciones se miden una vez (y otra vez en cada refresh de ScrollTrigger, en resize
+// y cuando cargan las fuentes); en cada frame el progreso sale del valor de scroll de Lenis, sin leer layout.
+let lenisRef = null;
+const scrollPos = () => (lenisRef ? lenisRef.animatedScroll : scrollY);
+const BOX = {};
+const BOX_SEL = { theory: '#teoria', intro: '#intro', hero: '#inicio', imp: '#imp-pin', duel: '#duel-pin', vr: '#var-pin', fin: '#final' };
+const measurers = [];
+function measure() {
+  const sy = scrollY;
+  for (const k in BOX_SEL) {
+    const el = document.querySelector(BOX_SEL[k]);
+    if (!el) { BOX[k] = null; continue; }
+    const r = el.getBoundingClientRect();
+    BOX[k] = { top: r.top + sy, h: r.height };
+  }
+  measurers.forEach((f) => f());
+}
+// caja de una sección en coordenadas de la ventana, calculada con el scroll actual
+function vbox(k) {
+  const b = BOX[k], sp = scrollPos();
+  if (!b) return { top: 1e9, bottom: 1e9, h: 0 };
+  const top = b.top - sp;
+  return { top, bottom: top + b.h, h: b.h };
+}
+
 // ============================================================ Señal (unidades de escena)
 const XC = [0, 10, 20, 30, 40];
 const LAMBDA = 2.6, SPEED = 1.5;
@@ -635,7 +661,7 @@ function typeFx() {
     const el = $(sel); if (!el) return;
     const ws = splitWords(el);
     if (!HAS_GSAP || REDUCE) { ws.forEach((w) => (w.style.opacity = 1)); return; }
-    G.to(ws, { opacity: 1, ease: 'none', stagger: 0.1, scrollTrigger: { trigger: trig, start, end, scrub: 0.6 } });
+    G.to(ws, { opacity: 1, ease: 'none', stagger: 0.1, scrollTrigger: { trigger: trig, start, end, scrub: true } });
   });
   return tch;
 }
@@ -847,7 +873,7 @@ function zoneFx() {
   G.to('#scene', { scale: 0.94, opacity: 0.35, ease: 'none', scrollTrigger: { trigger: '#importancia', start: 'top bottom', end: 'top top', scrub: true } });
   // tarjetas: entran girando desde abajo
   // duelo: cada lado llega desde su borde, la O cae en medio
-  const dt0 = { trigger: '#duel-pin', start: 'top 85%', end: 'top top', scrub: 0.6 };
+  const dt0 = { trigger: '#duel-pin', start: 'top 85%', end: 'top top', scrub: true };
   G.from('#side-bat', { xPercent: -60, rotateY: 25, opacity: 0, ease: 'none', scrollTrigger: dt0 });
   G.from('#side-net', { xPercent: 60, rotateY: -25, opacity: 0, ease: 'none', scrollTrigger: dt0 });
   G.from('.vs', { scale: 3, opacity: 0, ease: 'none', scrollTrigger: dt0 });
@@ -1055,10 +1081,9 @@ function placeCallouts(S, m, imp, t) {
   });
 }
 
-function theoryS() {
-  const r = theory.getBoundingClientRect();
-  const total = theory.offsetHeight - scene.offsetHeight;
-  const p = clamp(-r.top / Math.max(1, total));
+function theoryS(tb) {
+  const total = tb.h - innerHeight;
+  const p = clamp(-tb.top / Math.max(1, total));
   const seg = p * (NSTEP - 1), k = Math.min(NSTEP - 2, Math.floor(seg)), f = seg - k;
   return k + smooth(clamp((f - 0.28) / 0.5));
 }
@@ -1117,15 +1142,10 @@ function frame(now) {
   last = now;
   if (!REDUCE) T += dt;
   const vh = innerHeight;
-  const tr = theory.getBoundingClientRect();
-  const mT = clamp(1 - tr.top / vh);
-  const sT = theoryS();
-  const iT = clamp(1 - tr.bottom / vh);
-  const k = REDUCE || NOLENIS ? 1 : 1 - Math.exp(-rdt * 7);
-  m += (mT - m) * k; S += (sT - S) * k; imp += (iT - imp) * k;
-  if (Math.abs(mT - m) < 1e-4) m = mT;
-  if (Math.abs(sT - S) < 1e-4) S = sT;
-  if (Math.abs(iT - imp) < 1e-4) imp = iT;
+  const tr = vbox('theory');
+  m = clamp(1 - tr.top / vh);
+  S = theoryS(tr);
+  imp = clamp(1 - tr.bottom / vh);
 
   updateDom(S);
   const showMain = tr.bottom > 0 && tr.top < vh;
@@ -1140,13 +1160,13 @@ function frame(now) {
     }
   }
   if (hero) {
-    const hr = heroEl.getBoundingClientRect();
+    const hr = vbox('hero');
     if (hr.bottom > 0) hero.render(T, REDUCE ? 0 : dt, clamp(-hr.top / vh));
   }
   if (impS && impS.visible()) impS.render(T, dt, impS.progress());
   if (endS) endS.render(T);
   for (const l of loops) if (l.vis) l.fn(T, dt);
-  requestAnimationFrame(frame);
+  if (!HAS_GSAP) requestAnimationFrame(frame);
 }
 
 // ============================================================ Aplicaciones: recorrido horizontal
@@ -1156,7 +1176,7 @@ function appsTrack(loops) {
   const dist = () => Math.max(0, track.scrollWidth - innerWidth);
   const tw = G.to(track, {
     x: () => -dist(), ease: 'none',
-    scrollTrigger: { trigger: pin, start: 'top top', end: () => '+=' + dist(), pin: true, scrub: 0.6, invalidateOnRefresh: true, anticipatePin: 1 },
+    scrollTrigger: { trigger: pin, start: 'top top', end: () => '+=' + dist(), pin: true, scrub: true, invalidateOnRefresh: true, anticipatePin: 1 },
   });
   if (REDUCE) return;
   // cada card entra girando desde la derecha y su dibujo se descubre
@@ -1191,6 +1211,7 @@ function chrome() {
     lenis = new window.Lenis({ lerp: 0.1 });
     if (HAS_GSAP) { lenis.on('scroll', ST.update); G.ticker.add((t) => lenis.raf(t * 1000)); }
     else { const raf = (t) => { lenis.raf(t); requestAnimationFrame(raf); }; requestAnimationFrame(raf); }
+    lenisRef = lenis; window.__lenis = lenis;
   }
   $$('a[href^="#"]').forEach((a) => a.addEventListener('click', (ev) => {
     const id = a.getAttribute('href'), tg = id === '#inicio' ? null : $(id);
@@ -1222,8 +1243,15 @@ appsTrack(loops);
 zoneFx();
 chrome();
 introFx(tch);
-requestAnimationFrame(frame);
+// un solo bucle: Lenis avanza y actualiza ScrollTrigger, y justo después corre frame() en el mismo tick
 if (HAS_GSAP) {
+  G.ticker.add(() => frame(performance.now()));
+  ST.addEventListener('refresh', measure);
   addEventListener('load', () => ST.refresh());
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => ST.refresh());
+} else {
+  addEventListener('resize', measure);
+  addEventListener('load', measure);
+  requestAnimationFrame(frame);
 }
+measure();
