@@ -1372,8 +1372,9 @@ introFx(tch);
 if (HAS_GSAP) {
   G.ticker.add(() => frame(performance.now()));
   ST.addEventListener('refresh', measure);
-  addEventListener('load', () => ST.refresh());
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => ST.refresh());
+  // un solo refresh, cuando ya cargó todo y están las fuentes (antes eran dos y cada uno podía mover el layout)
+  const loaded = document.readyState === 'complete' ? Promise.resolve() : new Promise((res) => addEventListener('load', res, { once: true }));
+  Promise.all([loaded, document.fonts ? document.fonts.ready : null]).then(() => ST.refresh());
 } else {
   addEventListener('resize', measure);
   addEventListener('load', measure);
