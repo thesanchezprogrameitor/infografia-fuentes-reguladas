@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=202611292027">
+  <link rel="stylesheet" href="css/style.css?v=202611292034">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
@@ -145,35 +145,64 @@
         </div>
       </div>
 
-      <div class="imp-b">
-        <article class="card" id="bvr">
-          <h3>Batería o red</h3>
-          <svg class="bvr-art" viewBox="0 0 520 200" aria-hidden="true">
-            <g>
-              <rect x="20" y="62" width="170" height="86" rx="14" class="o"/>
-              <rect x="190" y="88" width="12" height="34" rx="3" class="o"/>
-              <rect x="32" y="74" width="146" height="62" rx="8" class="lvl"/>
-              <text x="105" y="186" class="cap">Batería</text>
-            </g>
-            <g>
-              <path class="o" d="M300 66h46v74h-46z M310 66v-24 M336 66v-24"/>
-              <path class="o" d="M323 140v20h40"/>
-              <path class="flow" d="M323 160h80"/>
-              <rect x="403" y="122" width="100" height="76" rx="14" class="o"/>
-              <text x="453" y="166" class="mono-in">10.00 V</text>
-              <text x="400" y="26" class="cap">Red y fuente</text>
-            </g>
-          </svg>
-          <div class="pair">
-            <p><b>Batería.</b> Su ventaja es la portabilidad, pero en muchos usos resulta muy costosa.</p>
-            <p><b>Red.</b> La fuente conectada a la red da un voltaje continuo más económico, estable y potente.</p>
+      <!-- Batería o red: un duelo que corre con el scroll -->
+      <div class="duel-pin" id="duel-pin">
+        <div class="duel" id="duel">
+          <header class="duel-head">
+            <h2 data-split>Batería o red</h2>
+            <div class="duel-time" aria-hidden="true"><small>Tiempo de uso</small><i><b id="duel-t"></b></i></div>
+          </header>
+          <div class="duel-grid">
+            <article class="side bat" id="side-bat">
+              <div class="cell" aria-hidden="true">
+                <div class="cell-body"><div class="cell-lvl" id="bat-lvl"></div><span class="cell-pct" id="bat-pct">100 %</span></div>
+                <div class="cell-tip"></div>
+              </div>
+              <div class="pile" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="side-txt">
+                <h3>Batería</h3>
+                <p>Su ventaja es la portabilidad, pero en muchos usos resulta muy costosa.</p>
+                <div class="tally"><small>Baterías gastadas</small><b id="bat-n">0</b></div>
+              </div>
+            </article>
+            <div class="vs" aria-hidden="true">O</div>
+            <article class="side net" id="side-net">
+              <svg class="plug" viewBox="0 0 260 150" aria-hidden="true">
+                <path class="o" d="M30 20v26M58 20v26"/><rect class="o" x="18" y="46" width="52" height="58" rx="8"/>
+                <path class="o" d="M44 104v20h50"/><path class="fl" d="M44 124h108"/>
+                <rect class="box" x="152" y="92" width="96" height="58" rx="12"/>
+                <text x="200" y="128">10.00 V</text>
+              </svg>
+              <div class="side-txt">
+                <h3>Red</h3>
+                <p>La fuente conectada a la red da un voltaje continuo más económico, estable y potente.</p>
+                <div class="tally"><small>Voltaje</small><b>10.00 V</b></div>
+              </div>
+            </article>
           </div>
-        </article>
-        <article class="card" id="variable">
-          <h3>Y si además es variable</h3>
-          <svg class="dial" id="dial" viewBox="0 0 320 210" aria-hidden="true"></svg>
-          <p>Girando el potenciómetro R2, un solo equipo alimenta circuitos que trabajan con voltajes distintos, de 1.25&nbsp;V a 15&nbsp;V.</p>
-        </article>
+          <svg class="duel-chart" id="duel-chart" viewBox="0 0 1200 140" preserveAspectRatio="none" aria-hidden="true">
+            <path class="base" d="M0 139H1200"/>
+            <path class="tb" id="tr-bat"/><path class="tn" id="tr-net"/>
+            <circle class="db" id="dot-bat" r="6"/><circle class="dn" id="dot-net" r="6"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Y si además es variable: el nivel de la pantalla es el voltaje -->
+      <div class="var-pin" id="var-pin">
+        <div class="var" id="var">
+          <div class="var-fill" id="var-fill"><div class="var-line"></div></div>
+          <header class="var-head">
+            <h2 data-split>Y si además es variable</h2>
+            <p>Girando el potenciómetro R2, un solo equipo alimenta circuitos que trabajan con voltajes distintos, de 1.25&nbsp;V a 15&nbsp;V.</p>
+          </header>
+          <div class="var-read" id="var-read" aria-live="off"><b id="var-v">1.25</b><span>V</span></div>
+          <div class="var-knob">
+            <svg id="var-dial" viewBox="0 0 300 300" role="slider" tabindex="0" aria-label="Potenciómetro R2" aria-valuemin="1.25" aria-valuemax="15" aria-valuenow="1.25"></svg>
+            <div class="var-r2"><small>R2</small><b id="var-r2">0 Ω</b></div>
+            <span class="var-hint">Arrastra la perilla</span>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -228,9 +257,9 @@
     </div>
   </footer>
 
-  <script src="vendor/gsap.min.js?v=202611292027"></script>
-  <script src="vendor/ScrollTrigger.min.js?v=202611292027"></script>
-  <script src="vendor/lenis.min.js?v=202611292027"></script>
-  <script type="module" src="js/app.js?v=202611292027"></script>
+  <script src="vendor/gsap.min.js?v=202611292034"></script>
+  <script src="vendor/ScrollTrigger.min.js?v=202611292034"></script>
+  <script src="vendor/lenis.min.js?v=202611292034"></script>
+  <script type="module" src="js/app.js?v=202611292034"></script>
 </body>
 </html>

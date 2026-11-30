@@ -714,7 +714,13 @@ function zoneFx() {
   G.fromTo('#importancia', { clipPath: 'inset(140px 4% 0px 4% round 56px)' }, { clipPath: 'inset(0% 0% 0% 0% round 0px)', ease: 'none', scrollTrigger: { trigger: '#importancia', start: 'top bottom', end: 'top 15%', scrub: true } });
   G.to('#scene', { scale: 0.94, opacity: 0.35, ease: 'none', scrollTrigger: { trigger: '#importancia', start: 'top bottom', end: 'top top', scrub: true } });
   // tarjetas: entran girando desde abajo
-  G.from('.imp-b .card', { y: 160, rotateX: -32, opacity: 0, transformOrigin: '50% 100%', duration: 1.3, ease: 'expo.out', stagger: 0.14, scrollTrigger: { trigger: '.imp-b', start: 'top 88%' } });
+  // duelo: cada lado llega desde su borde, la O cae en medio
+  const dt0 = { trigger: '#duel-pin', start: 'top 85%', end: 'top top', scrub: 0.6 };
+  G.from('#side-bat', { xPercent: -60, rotateY: 25, opacity: 0, ease: 'none', scrollTrigger: dt0 });
+  G.from('#side-net', { xPercent: 60, rotateY: -25, opacity: 0, ease: 'none', scrollTrigger: dt0 });
+  G.from('.vs', { scale: 3, opacity: 0, ease: 'none', scrollTrigger: dt0 });
+  // variable: la sección entra inclinada como una página que se asienta
+  G.from('#var', { rotateX: 12, scale: 0.86, borderRadius: 56, transformPerspective: 1600, transformOrigin: '50% 0%', ease: 'none', scrollTrigger: { trigger: '#var-pin', start: 'top bottom', end: 'top top', scrub: true } });
   // aplicaciones: se abre como un círculo que crece
   G.fromTo('#aplicaciones', { clipPath: 'circle(10% at 50% 0%)' }, { clipPath: 'circle(150% at 50% 0%)', ease: 'none', scrollTrigger: { trigger: '#aplicaciones', start: 'top bottom', end: 'top top', scrub: true } });
   // cierre: sube y se asienta
@@ -746,33 +752,6 @@ function parts2d(loops) {
     }
     endWave.setAttribute('d', d);
   } });
-  const svg = $('#dial');
-  if (svg) {
-    const cx = 160, cy = 112, r = 80, A0 = -135, A1 = 135;
-    const pt = (a, rr) => [cx + rr * Math.sin(a * Math.PI / 180), cy - rr * Math.cos(a * Math.PI / 180)];
-    const arc = (a, b, rr) => { const p = pt(a, rr), q = pt(b, rr); return `M${p[0]} ${p[1]}A${rr} ${rr} 0 ${b - a > 180 ? 1 : 0} 1 ${q[0]} ${q[1]}`; };
-    svgEl('path', { class: 'trk', d: arc(A0, A1, r) }, svg);
-    const act = svgEl('path', { class: 'act' }, svg);
-    for (let i = 0; i <= 11; i++) {
-      const a = lerp(A0, A1, i / 11), p = pt(a, r + 14), q = pt(a, r + (i % 11 === 0 ? 26 : 20));
-      svgEl('line', { class: 'tk' + (i % 11 === 0 ? ' mj' : ''), x1: p[0], y1: p[1], x2: q[0], y2: q[1] }, svg);
-    }
-    const e0 = pt(A0, r + 36), e1 = pt(A1, r + 36);
-    svgEl('text', { class: 'end', x: e0[0], y: e0[1] + 4 }, svg).textContent = '1.25 V';
-    svgEl('text', { class: 'end', x: e1[0], y: e1[1] + 4 }, svg).textContent = '15 V';
-    svgEl('circle', { class: 'kn', cx, cy, r: 34 }, svg);
-    const nd = svgEl('line', { class: 'nd', x1: cx, y1: cy - 14, x2: cx, y2: cy - 28 }, svg);
-    const rv = svgEl('text', { class: 'rv', x: cx, y: cy + 76 }, svg);
-    const rr = svgEl('text', { class: 'rr', x: cx, y: cy + 97 }, svg);
-    loops.push({ el: svg, fn: (t) => {
-      const u = REDUCE ? 0.633 : 0.5 - 0.5 * Math.cos(2 * Math.PI * t / 10);
-      const v = 1.25 + 13.75 * u, a = lerp(A0, A1, u);
-      act.setAttribute('d', u > 0.004 ? arc(A0, a, r) : '');
-      nd.setAttribute('transform', `rotate(${a.toFixed(2)} ${cx} ${cy})`);
-      rv.textContent = v.toFixed(2) + ' V';
-      rr.textContent = 'R2 = ' + (R2(v) / 1000).toFixed(2) + ' kΩ';
-    } });
-  }
   const vEl = $('#bench-v'), knob = $('#bench-knob');
   if (vEl && knob) {
     const VALS = [3.3, 5, 9, 12, 15];
@@ -787,10 +766,95 @@ function parts2d(loops) {
   }
 }
 
+// ============================================================ Batería o red, y la fuente variable
+function duelVar(loops) {
+  const pinD = $('#duel-pin');
+  if (pinD) {
+    const lvl = $('#bat-lvl'), pct = $('#bat-pct'), nEl = $('#bat-n'), cell = $('.cell'), pile = $$('.pile span');
+    const trB = $('#tr-bat'), trN = $('#tr-net'), dB = $('#dot-bat'), dN = $('#dot-net'), tEl = $('#duel-t');
+    const CYC = 4.2, Yv = (u) => 18 + (1 - u) * 110;
+    const batV = (x) => { const u = frac(x * CYC); return 0.95 - 0.18 * u - 0.6 * Math.pow(u, 7); }; // curva de descarga, sin escala
+    let lastN = -1;
+    loops.push({ el: pinD, fn: () => {
+      const r = pinD.getBoundingClientRect(), p = clamp(-r.top / Math.max(1, pinD.offsetHeight - innerHeight));
+      const x = p * 0.999, n = Math.floor(x * CYC), lv = 1 - frac(x * CYC);
+      lvl.style.transform = `scaleX(${lv.toFixed(3)})`;
+      lvl.style.filter = `saturate(${(0.4 + lv).toFixed(2)})`;
+      pct.textContent = Math.round(lv * 100) + ' %';
+      if (n !== lastN) {
+        if (lastN >= 0 && n > lastN) { cell.classList.remove('swap'); void cell.offsetWidth; cell.classList.add('swap'); }
+        lastN = n; nEl.textContent = n;
+        pile.forEach((el, i) => el.classList.toggle('on', i < n));
+      }
+      tEl.style.transform = `scaleX(${p.toFixed(3)})`;
+      let db = '';
+      const steps = Math.max(2, Math.round(p * 240));
+      for (let i = 0; i <= steps; i++) { const u = (i / 240); db += (i ? 'L' : 'M') + (u * 1200).toFixed(1) + ' ' + Yv(batV(Math.min(u, 0.999))).toFixed(1); }
+      trB.setAttribute('d', db);
+      trN.setAttribute('d', `M0 ${Yv(0.97)}H${(p * 1200).toFixed(1)}`);
+      dB.setAttribute('cx', (p * 1200).toFixed(1)); dB.setAttribute('cy', Yv(batV(x)).toFixed(1));
+      dN.setAttribute('cx', (p * 1200).toFixed(1)); dN.setAttribute('cy', Yv(0.97));
+    } });
+  }
+
+  const pinV = $('#var-pin'), dial = $('#var-dial');
+  if (pinV && dial) {
+    const cx = 150, cy = 150, R = 112, A0 = -135, A1 = 135;
+    const pt = (a, rr) => [cx + rr * Math.sin(a * Math.PI / 180), cy - rr * Math.cos(a * Math.PI / 180)];
+    const arc = (a, b, rr) => { const p = pt(a, rr), q = pt(b, rr); return `M${p[0].toFixed(1)} ${p[1].toFixed(1)}A${rr} ${rr} 0 ${b - a > 180 ? 1 : 0} 1 ${q[0].toFixed(1)} ${q[1].toFixed(1)}`; };
+    svgEl('path', { class: 'trk', d: arc(A0, A1, R) }, dial);
+    const act = svgEl('path', { class: 'act' }, dial);
+    for (let i = 0; i <= 22; i++) { const a = lerp(A0, A1, i / 22), q = pt(a, R + 16), w = pt(a, R + (i % 11 === 0 ? 30 : 22)); svgEl('line', { class: 'tk', x1: q[0], y1: q[1], x2: w[0], y2: w[1] }, dial); }
+    const e0 = pt(A0, R + 40), e1 = pt(A1, R + 40);
+    svgEl('text', { class: 'end', x: e0[0], y: e0[1] + 18 }, dial).textContent = '1.25 V';
+    svgEl('text', { class: 'end', x: e1[0], y: e1[1] + 18 }, dial).textContent = '15 V';
+    svgEl('circle', { class: 'kn', cx, cy, r: 74 }, dial);
+    svgEl('circle', { class: 'kr', cx, cy, r: 62 }, dial);
+    const nd = svgEl('line', { class: 'nd', x1: cx, y1: cy - 36, x2: cx, y2: cy - 64 }, dial);
+    const vEl = $('#var-v'), r2El = $('#var-r2'), fill = $('#var-fill'), read = $('#var-read'), stage = $('#var'), head = $('.var-head');
+    let man = null, manP = 0, cur = 1.25;
+    const uOf = (v) => (v - 1.25) / 13.75;
+    function fromPointer(e) {
+      const b = dial.getBoundingClientRect();
+      let a = Math.atan2(e.clientX - (b.left + b.width / 2), -(e.clientY - (b.top + b.height / 2))) * 180 / Math.PI;
+      a = clamp(a, A0, A1);
+      man = 1.25 + 13.75 * (a - A0) / (A1 - A0);
+    }
+    let drag = false;
+    dial.addEventListener('pointerdown', (e) => { drag = true; dial.setPointerCapture(e.pointerId); fromPointer(e); manP = progress(); });
+    dial.addEventListener('pointermove', (e) => { if (drag) fromPointer(e); });
+    dial.addEventListener('pointerup', () => { drag = false; });
+    dial.addEventListener('keydown', (e) => {
+      const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 0.25 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -0.25 : 0;
+      if (d) { e.preventDefault(); man = clamp((man ?? cur) + d, 1.25, 15); manP = progress(); }
+    });
+    const progress = () => { const r = pinV.getBoundingClientRect(); return clamp(-r.top / Math.max(1, pinV.offsetHeight - innerHeight)); };
+    loops.push({ el: pinV, fn: (t, dt) => {
+      const p = progress();
+      if (man !== null && !drag && Math.abs(p - manP) > 0.03) man = null;   // al volver a hacer scroll manda el scroll
+      const target = man !== null ? man : 1.25 + 13.75 * smooth(clamp((p - 0.08) / 0.84));
+      cur += (target - cur) * (REDUCE || NOLENIS ? 1 : 1 - Math.exp(-dt * 9));
+      const u = uOf(cur), a = lerp(A0, A1, u);
+      act.setAttribute('d', u > 0.003 ? arc(A0, a, R) : '');
+      nd.setAttribute('transform', `rotate(${a.toFixed(2)} ${cx} ${cy})`);
+      vEl.textContent = cur.toFixed(2);
+      r2El.textContent = (R2(cur) >= 1000 ? (R2(cur) / 1000).toFixed(2) + ' kΩ' : Math.round(R2(cur)) + ' Ω');
+      dial.setAttribute('aria-valuenow', cur.toFixed(2));
+      const lvl = 0.08 + 0.8 * u, H = stage.clientHeight;
+      fill.style.transform = `scaleY(${lvl.toFixed(4)})`;
+      const top = H * (1 - lvl), rh = read.offsetHeight;
+      const headB = head.offsetTop + head.offsetHeight + 16;
+      const ty = top - 14 - rh > headB ? top - 14 - H : top + rh + 18 - H;   // encima de la línea; si no cabe, debajo
+      read.style.transform = `translateY(${ty.toFixed(1)}px)`;
+    } });
+  }
+}
+
 // ============================================================ Orquestación
 const loops = [];
 parts2d(loops);
 glyph(loops);
+duelVar(loops);
 loops.forEach((l) => {
   l.vis = !l.el;
   if (l.el && 'IntersectionObserver' in window) new IntersectionObserver((e) => { l.vis = e[0].isIntersecting; }, { rootMargin: '60px' }).observe(l.el);
@@ -996,7 +1060,6 @@ function chrome() {
     links.forEach((a, i) => a.classList.toggle('on', i === on));
   }, 200);
   const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle('in-view', e.isIntersecting)), { threshold: 0.3 }) : null;
-  const bvr = $('#bvr'); if (bvr) io ? io.observe(bvr) : bvr.classList.add('in-view');
 }
 
 // ============================================================ Entrada de la portada
