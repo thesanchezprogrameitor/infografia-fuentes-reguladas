@@ -256,32 +256,39 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 
 /* ---------- Variable: el nivel de la pantalla es el voltaje ---------- */
 .var-pin { position: relative; z-index: 1; height: 340svh; margin-top: -180svh; }
-.var { position: sticky; top: 0; height: 100svh; overflow: hidden; touch-action: pan-y; background: var(--bg); color: var(--ink); }
-.var-lay { position: absolute; inset: 0; z-index: 1; }
-.var-fill { position: absolute; z-index: 2; inset: 0; overflow: hidden; border-top: 3px solid var(--ink); transform: translate3d(0, 94%, 0); will-change: transform; }
-.var-in { position: absolute; inset: -3px 0 0; background: var(--blue); color: #fff; will-change: transform; }
-.var-in .var-lay { top: 0; }
+.var { position: sticky; top: 0; height: 100svh; overflow: hidden; touch-action: pan-y; background: #ebe8e1; color: var(--ink); }
 .var-head { position: absolute; z-index: 2; top: calc(var(--nav) + 4px); left: var(--gut); right: var(--gut); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); align-items: end; gap: 10px var(--gut); }
 .var-head p { color: var(--ink-2); font-size: var(--lead); }
-.var-in .var-head p { color: rgba(255, 255, 255, .86); }
-.var-read { position: absolute; z-index: 2; left: var(--gut); bottom: clamp(20px, 5svh, 56px); display: flex; align-items: baseline; font-weight: 700; line-height: .8; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
-.var-read b { font-size: clamp(5rem, 2rem + 13vw, 15rem); font-weight: 700; font-variation-settings: "wdth" 80; }
+.var-tape { position: absolute; left: 0; right: 0; top: 44%; height: clamp(100px, 15svh, 160px); transform: translateY(-50%); background: var(--ink); overflow: hidden; }
+.var-strip { position: absolute; top: 0; bottom: 0; left: 50%; will-change: transform; }
+.vt { position: absolute; bottom: 0; width: 2px; height: 18%; margin-left: -1px; background: rgba(255, 255, 255, .32); }
+.vt.big { height: 36%; background: #fff; }
+.vn { position: absolute; bottom: 42%; transform: translateX(-50%); font-family: var(--mono); font-weight: 500; font-size: clamp(12px, .7rem + .3vw, 16px); color: rgba(255, 255, 255, .82); }
+.dv { position: absolute; top: 14%; transform: translateX(-50%); padding: 5px 12px; border: 1px solid rgba(255, 255, 255, .3); border-radius: 999px; font-family: var(--mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; color: rgba(255, 255, 255, .6); transition: background .15s, color .15s, border-color .15s; }
+.dv.on { background: var(--heat); border-color: var(--heat); color: #fff; }
+.var-needle { position: absolute; left: 50%; top: 34%; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--heat); }
+.var-needle::before, .var-needle::after { content: ""; position: absolute; left: 50%; width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; transform: translateX(-50%); }
+.var-needle::before { top: 0; border-top: 10px solid var(--heat); }
+.var-needle::after { bottom: 0; border-bottom: 10px solid var(--heat); }
+.var-read { position: absolute; z-index: 2; left: var(--gut); bottom: clamp(20px, 5svh, 56px); display: grid; gap: 10px; }
+.var-read div { display: flex; align-items: baseline; font-weight: 700; line-height: .8; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+.var-read b { font-size: clamp(4.4rem, 1.6rem + 11vw, 13rem); font-weight: 700; font-variation-settings: "wdth" 80; }
 .var-read span { margin-left: .14em; font-size: clamp(2rem, 1rem + 4vw, 5rem); }
-.var-knob { position: absolute; z-index: 3; right: var(--gut); bottom: clamp(24px, 7svh, 70px); width: clamp(200px, 24vw, 320px); display: grid; justify-items: center; gap: 8px; opacity: 0; }
+.var-read small { justify-self: start; padding: 6px 14px; border-radius: 999px; font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); border: 1px solid rgba(5, 6, 10, .2); transition: background .3s, color .3s, border-color .3s; }
+.var-read small.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.var-knob { position: absolute; z-index: 3; right: var(--gut); bottom: clamp(20px, 5svh, 56px); width: clamp(170px, min(20vw, 30svh), 280px); display: grid; justify-items: center; gap: 4px; opacity: 0; }
 #var-dial { width: 100%; cursor: grab; touch-action: none; overflow: visible; outline: none; }
 #var-dial:active { cursor: grabbing; }
 #var-dial:focus-visible .kn { stroke: var(--heat); stroke-width: 4; }
-#var-dial .plate { fill: #fff; stroke: rgba(5, 6, 10, .08); stroke-width: 1; }
-#var-dial .trk { fill: none; stroke: rgba(5, 6, 10, .1); stroke-width: 14; stroke-linecap: round; }
-#var-dial .act { fill: none; stroke: var(--blue); stroke-width: 14; stroke-linecap: round; }
-#var-dial .act-g1, #var-dial .act-g2 { display: none; }
-#var-dial .tk { stroke: rgba(5, 6, 10, .35); stroke-width: 2; }
+#var-dial .tk { stroke: rgba(5, 6, 10, .22); stroke-width: 3; stroke-linecap: round; }
+#var-dial .tk.on { stroke: var(--heat); }
 #var-dial .kn { fill: var(--ink); }
-#var-dial .kr { fill: none; stroke: rgba(255, 255, 255, .14); stroke-width: 2; }
-#var-dial .nd { stroke: var(--heat); stroke-width: 7; stroke-linecap: round; }
+#var-dial .kr { fill: none; stroke: rgba(255, 255, 255, .1); stroke-width: 2; }
+#var-dial .gr { stroke: rgba(255, 255, 255, .22); stroke-width: 2; }
+#var-dial .nd { fill: var(--heat); }
 #var-dial .end { font-family: var(--mono); font-size: 14px; fill: var(--ink-2); text-anchor: middle; }
-.var-r2 { display: flex; gap: 10px; align-items: baseline; padding: 6px 14px; border-radius: 999px; background: var(--ink); font-family: var(--mono); color: #fff; }
-.var-r2 small { font-size: 11.5px; letter-spacing: .08em; color: rgba(255, 255, 255, .55); }
+.var-r2 { display: flex; gap: 10px; align-items: baseline; font-family: var(--mono); color: var(--ink); }
+.var-r2 small { font-size: 11.5px; letter-spacing: .08em; color: var(--muted); }
 .var-r2 b { font-weight: 500; font-size: clamp(1.1rem, .9rem + .6vw, 1.6rem); font-variant-numeric: tabular-nums; }
 .var-hint { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); transition: opacity .4s; }
 
@@ -406,7 +413,9 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
   .dz-badge { width: 96px; left: 80%; }
   .var-head { grid-template-columns: 1fr; }
   .var-head p { font-size: 1rem; }
-  .var-knob { width: 150px; bottom: auto; top: 46%; }
+  .var-knob { width: 130px; bottom: clamp(20px, 5svh, 56px); }
+  .var-tape { top: 50%; height: 120px; }
+  .dv { font-size: 10px; padding: 4px 9px; }
   .imp-head { grid-template-columns: 1fr; }
   .imp-head p { font-size: 1rem; }
   .imp-foot { grid-template-columns: 1fr; }

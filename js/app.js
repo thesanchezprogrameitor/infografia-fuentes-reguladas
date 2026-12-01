@@ -1058,16 +1058,18 @@ function duelVar(loops) {
     let lastN = -1, lastK = -1, lastP = -1, lastK2 = -1, bz = 0;
     // salida: los dos bloques se abren (uno sube y el otro baja) y el sello "O" viaja, gira y se encoge
     // hasta quedar exactamente sobre la perilla del bloque siguiente, que ya está debajo
-    const BK = { dx: 0, dy: 0, s: 0.5 };
-    measurers.push(() => {
+    const BK = { dx: 0, dy: 0, s: 0.5, ok: false };
+    measurers.push(() => { BK.ok = false; lastK2 = -1; });
+    // se mide al empezar la salida, cuando las dos escenas ya están fijas arriba
+    const bkMeasure = () => {
       const st = $('#var'), dl = $('#var-dial'), d = $('#duel');
+      BK.ok = true;
       if (!st || !dl || !d) return;
       const sr = st.getBoundingClientRect(), dr = dl.getBoundingClientRect();
       BK.dx = dr.left - sr.left + dr.width / 2 - d.clientWidth / 2;
       BK.dy = dr.top - sr.top + dr.height / 2 - d.clientHeight / 2;
       BK.s = (dr.width * 148 / 300) / Math.max(1, badge.offsetWidth * 198 / 200);
-      lastK2 = -1;
-    });
+    };
     const badgeTf = (k2) => {
       const e = ease(k2);
       setS(badge, 'opacity', (k2 >= 1 ? 0 : bz).toFixed(3));
@@ -1097,6 +1099,7 @@ function duelVar(loops) {
       }
       if (k2 !== lastK2) {
         lastK2 = k2;
+        if (k2 <= 0) BK.ok = false; else if (!BK.ok) bkMeasure();
         const el = ease(clamp(k2 / 0.8)), er = ease(clamp((k2 - 0.12) / 0.8));
         setS(dzL, 'transform', k2 > 0 ? `translate3d(0, ${(-101 * el).toFixed(2)}%, 0) rotate(${(-3 * Math.sin(Math.PI * el)).toFixed(2)}deg)` : '');
         setS(dzR, 'transform', k2 > 0 ? `translate3d(0, ${(101 * er).toFixed(2)}%, 0) rotate(${(-3 * Math.sin(Math.PI * er)).toFixed(2)}deg)` : '');
@@ -1120,34 +1123,43 @@ function duelVar(loops) {
 
   const pinV = $('#var-pin'), dial = $('#var-dial');
   if (pinV && dial) {
-    const cx = 150, cy = 150, R = 112, A0 = -135, A1 = 135;
+    // Concepto: el dial de una radio. Una cinta negra con la escala de 1.25 V a 15 V corre por debajo de una
+    // aguja naranja fija. Con el scroll la perilla gira y la cinta se detiene en voltajes de equipos reales;
+    // en cada parada se enciende el equipo que se podría alimentar con ese voltaje.
+    const cx = 150, cy = 150, R = 112, A0 = -135, A1 = 135, NT = 28;
     const pt = (a, rr) => [cx + rr * Math.sin(a * Math.PI / 180), cy - rr * Math.cos(a * Math.PI / 180)];
-    const arc = (a, b, rr) => { const p = pt(a, rr), q = pt(b, rr); return `M${p[0].toFixed(1)} ${p[1].toFixed(1)}A${rr} ${rr} 0 ${b - a > 180 ? 1 : 0} 1 ${q[0].toFixed(1)} ${q[1].toFixed(1)}`; };
-    svgEl('circle', { class: 'plate', cx, cy, r: 150 }, dial);
-    svgEl('path', { class: 'trk', d: arc(A0, A1, R) }, dial);
-    const actG = [svgEl('path', { class: 'act-g1' }, dial), svgEl('path', { class: 'act-g2' }, dial)];
-    const act = svgEl('path', { class: 'act' }, dial);
-    for (let i = 0; i <= 22; i++) { const a = lerp(A0, A1, i / 22), q = pt(a, R + 16), w = pt(a, R + (i % 11 === 0 ? 30 : 22)); svgEl('line', { class: 'tk', x1: q[0], y1: q[1], x2: w[0], y2: w[1] }, dial); }
-    const e0 = pt(A0, R), e1 = pt(A1, R);
-    svgEl('text', { class: 'end', x: e0[0] + 8, y: e0[1] + 38 }, dial).textContent = '1.25 V';
-    svgEl('text', { class: 'end', x: e1[0] - 8, y: e1[1] + 38 }, dial).textContent = '15 V';
+    const ticks = [];
+    for (let i = 0; i <= NT; i++) { const a = lerp(A0, A1, i / NT), q = pt(a, R + 6), w = pt(a, R + (i % 7 === 0 ? 30 : 20)); ticks.push(svgEl('line', { class: 'tk', x1: q[0], y1: q[1], x2: w[0], y2: w[1] }, dial)); }
+    const e0 = pt(A0, R + 44), e1 = pt(A1, R + 44);
+    svgEl('text', { class: 'end', x: e0[0], y: e0[1] + 10 }, dial).textContent = '1.25 V';
+    svgEl('text', { class: 'end', x: e1[0], y: e1[1] + 10 }, dial).textContent = '15 V';
     svgEl('circle', { class: 'kn', cx, cy, r: 74 }, dial);
-    svgEl('circle', { class: 'kr', cx, cy, r: 62 }, dial);
-    const nd = svgEl('line', { class: 'nd', x1: cx, y1: cy - 36, x2: cx, y2: cy - 64 }, dial);
-    const r2El = $('#var-r2'), fill = $('#var-fill'), fin = $('#var-in'), stage = $('#var'), knob = $('.var-knob'), hint = $('.var-hint');
-    // copia blanca del título y del número dentro del nivel azul: donde sube el nivel, el texto se ve invertido
-    // se copia en el primer frame, cuando el título ya está partido en letras (así el kerning es idéntico)
-    const base = $('#var-base');
-    let vEls = $$('#var .vv');
-    const mkInv = () => {
-      const inv = base.cloneNode(true);
-      inv.removeAttribute('id'); inv.setAttribute('aria-hidden', 'true');
-      inv.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
-      inv.querySelectorAll('[style]').forEach((e) => e.removeAttribute('style'));
-      fin.appendChild(inv);
-      vEls = $$('#var .vv'); vEls[0]._t = null;
+    svgEl('circle', { class: 'kr', cx, cy, r: 60 }, dial);
+    for (let i = 0; i < 36; i++) { const a = i * 10, q = pt(a, 66), w = pt(a, 72); svgEl('line', { class: 'gr', x1: q[0], y1: q[1], x2: w[0], y2: w[1] }, dial); }
+    const nd = svgEl('circle', { class: 'nd', cx, cy: cy - 46, r: 7 }, dial);
+
+    const STOPS = [
+      { v: 1.25, n: 'Mínimo del LM317' }, { v: 3.3, n: 'Microcontrolador' }, { v: 5, n: 'USB y Arduino' },
+      { v: 9, n: 'Pedal de guitarra' }, { v: 12, n: 'Ventilador de PC' }, { v: 15, n: 'Máximo del diseño' },
+    ];
+    const strip = $('#var-strip'), vEl = $('#var-v'), devEl = $('#var-dev'), r2El = $('#var-r2'), knob = $('.var-knob'), hint = $('.var-hint');
+    const PX = () => (mobile() ? 64 : 150);     // píxeles por voltio en la cinta
+    const marks = [];
+    const buildStrip = () => {
+      strip.textContent = ''; marks.length = 0;
+      const k = PX();
+      for (let v = 1.25; v <= 15.001; v += 0.25) {
+        const big = Math.abs(v - Math.round(v)) < 0.01, x = (v - 1.25) * k;
+        const t = document.createElement('i'); t.className = 'vt' + (big ? ' big' : ''); t.style.left = x + 'px'; strip.appendChild(t);
+        if (big) { const n = document.createElement('b'); n.className = 'vn'; n.style.left = x + 'px'; n.textContent = Math.round(v); strip.appendChild(n); }
+      }
+      STOPS.forEach((st) => { const d = document.createElement('span'); d.className = 'dv'; d.style.left = (st.v - 1.25) * k + 'px'; d.textContent = st.n; strip.appendChild(d); marks.push(d); });
     };
-    let man = null, manP = 0, cur = 1.25;
+    buildStrip();
+    let lastMob = mobile();
+    onResize(() => { if (mobile() !== lastMob) { lastMob = mobile(); buildStrip(); } });
+
+    let man = null, manP = 0, cur = 1.25, lastTk = -1, lastDev = -2;
     const uOf = (v) => (v - 1.25) / 13.75;
     function fromPointer(e) {
       const b = dial.getBoundingClientRect();
@@ -1164,31 +1176,39 @@ function duelVar(loops) {
       if (d) { e.preventDefault(); man = clamp((man ?? cur) + d, 1.25, 15); manP = progress(); }
     });
     const progress = () => { const r = vbox('vr'); return clamp((-r.top - 0.8 * innerHeight) / Math.max(1, r.h - 1.8 * innerHeight)); };
-    const VM = { H: 0 };
-    measurers.push(() => { VM.H = stage.clientHeight; });
+    // recorrido con paradas: entre parada y parada la perilla gira y luego se queda quieta un rato
+    const NS = STOPS.length - 1;
+    const scrollV = (p) => {
+      const x = clamp(p) * NS, i = Math.min(NS - 1, Math.floor(x)), f = x - i;
+      return lerp(STOPS[i].v, STOPS[i + 1].v, ease(clamp(f / 0.6)));
+    };
     loops.push({ key: 'vr', fn: (t, dt) => {
-      if (!fin.firstChild) mkInv();
       const p = progress();
       if (man !== null && !drag && Math.abs(p - manP) > 0.03) man = null;   // al volver a hacer scroll manda el scroll
-      const target = man !== null ? man : 1.25 + 13.75 * smooth(clamp((p - 0.08) / 0.84));
-      cur += (target - cur) * (REDUCE || NOLENIS ? 1 : 1 - Math.exp(-dt * 9));
+      const target = man !== null ? man : scrollV(p);
+      cur += (target - cur) * (REDUCE || NOLENIS ? 1 : 1 - Math.exp(-dt * 10));
       const u = uOf(cur), a = lerp(A0, A1, u);
-      const ad = u > 0.003 ? arc(A0, a, R) : '';
-      setA(act, 'd', ad); setA(actG[0], 'd', ad); setA(actG[1], 'd', ad);
-      nd.setAttribute('transform', `rotate(${a.toFixed(2)} ${cx} ${cy})`);
+      setA(nd, 'transform', `rotate(${a.toFixed(2)} ${cx} ${cy})`);
+      const nt = Math.round(u * NT);
+      if (nt !== lastTk) { lastTk = nt; ticks.forEach((el, i) => el.classList.toggle('on', i <= nt)); }
+      setS(strip, 'transform', `translate3d(${(-(cur - 1.25) * PX()).toFixed(1)}px, 0, 0)`);
       const cs = cur.toFixed(2);
-      if (vEls[0]._t !== cs) {
-        vEls[0]._t = cs; vEls.forEach((e) => (e.textContent = cs));
+      if (vEl._t !== cs) {
+        vEl._t = cs; vEl.textContent = cs;
         r2El.textContent = (R2(cur) >= 1000 ? (R2(cur) / 1000).toFixed(2) + ' kΩ' : Math.round(R2(cur)) + ' Ω');
         dial.setAttribute('aria-valuenow', cs);
       }
-      const lvl = 0.06 + 0.86 * u, top = (VM.H * (1 - lvl)).toFixed(1);
-      setS(fill, 'transform', `translate3d(0, ${top}px, 0)`);
-      setS(fin, 'transform', `translate3d(0, -${top}px, 0)`);
+      const di = STOPS.findIndex((st) => Math.abs(st.v - cur) < 0.12);
+      if (di !== lastDev) {
+        lastDev = di;
+        marks.forEach((m, i) => m.classList.toggle('on', i === di));
+        devEl.textContent = di >= 0 ? STOPS[di].n : '\u00a0';
+        devEl.classList.toggle('on', di >= 0);
+      }
       // la perilla aparece cuando el sello "O" termina de llegar; el aviso se va al empezar a girar
       const rv = vbox('vr'), kv = clamp(-rv.top / (0.8 * innerHeight));
       setS(knob, 'opacity', smooth(clamp((kv - 0.88) / 0.12)).toFixed(3));
-      setS(hint, 'opacity', man !== null || p > 0.12 ? '0' : '1');
+      setS(hint, 'opacity', man !== null || p > 0.06 ? '0' : '1');
     } });
   }
 }
