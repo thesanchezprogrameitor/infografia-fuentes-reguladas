@@ -1052,12 +1052,33 @@ function duelVar(loops) {
     // esas franjas son los dos lados del duelo. Después, el lado de la batería se vacía con el scroll
     // (y se cambia por una nueva) mientras el de la red se queda siempre igual.
     const duel = $('#duel'), fill = $('#bat-fill'), pct = $('#bat-pct'), nEl = $('#bat-n'), pile = $$('#duel .pile span'), dzL = $('#dz-l');
-    const sl = [$$('#dz-l .dz-sl i'), $$('#dz-r .dz-sl i')], arc = $('#duel-arc'), ringG = $('#duel-ring'), txt = $$('.dz-txt'), badge = $('.dz-badge');
+    const sl = [$$('#dz-l .dz-sl i'), $$('#dz-r .dz-sl i')], arc = $('#duel-arc'), ringG = $('#duel-ring'), txt = $$('.dz-txt'), badge = $('.dz-badge'), dzR = $('#dz-r');
+    const bO = $('.dz-badge b'), bFace = $$('.dz-badge .trk, .dz-badge .arc, #duel-ring');
     const CYC = 4.2, NS = sl[0].length, ARC = 552.9;
-    let lastN = -1, lastK = -1, lastP = -1;
+    let lastN = -1, lastK = -1, lastP = -1, lastK2 = -1, bz = 0;
+    // salida: los dos bloques se abren (uno sube y el otro baja) y el sello "O" viaja, gira y se encoge
+    // hasta quedar exactamente sobre la perilla del bloque siguiente, que ya está debajo
+    const BK = { dx: 0, dy: 0, s: 0.5 };
+    measurers.push(() => {
+      const st = $('#var'), dl = $('#var-dial'), d = $('#duel');
+      if (!st || !dl || !d) return;
+      const sr = st.getBoundingClientRect(), dr = dl.getBoundingClientRect();
+      BK.dx = dr.left - sr.left + dr.width / 2 - d.clientWidth / 2;
+      BK.dy = dr.top - sr.top + dr.height / 2 - d.clientHeight / 2;
+      BK.s = (dr.width * 148 / 300) / Math.max(1, badge.offsetWidth * 198 / 200);
+      lastK2 = -1;
+    });
+    const badgeTf = (k2) => {
+      const e = ease(k2);
+      setS(badge, 'opacity', (k2 >= 1 ? 0 : bz).toFixed(3));
+      setS(badge, 'transform', `translate(-50%, -50%) translate(${(BK.dx * e).toFixed(1)}px, ${(BK.dy * e).toFixed(1)}px) scale(${(lerp(0.3, 1, bz) * lerp(1, BK.s, e)).toFixed(3)}) rotate(${((1 - bz) * -120 + e * 230).toFixed(1)}deg)`);
+      const f = (1 - smooth(clamp(k2 * 1.6))).toFixed(3);
+      setS(bO, 'opacity', f); bFace.forEach((el) => setS(el, 'opacity', f));
+    };
     loops.push({ key: 'duel', fn: () => {
       const r = vbox('duel'), vh = innerHeight;
-      const k = clamp(-r.top / (0.6 * vh)), p = clamp((-r.top - 0.6 * vh) / Math.max(1, r.h - 1.6 * vh));
+      const k = clamp(-r.top / (0.6 * vh)), p = clamp((-r.top - 0.6 * vh) / Math.max(1, r.h - 2.4 * vh));
+      const k2 = clamp((-r.top - (r.h - 1.8 * vh)) / (0.8 * vh));
       duelK = k;
       if (k !== lastK) {
         lastK = k;
@@ -1071,9 +1092,15 @@ function duelVar(loops) {
         }));
         const tx = smooth(clamp((k - 0.72) / 0.28));
         txt.forEach((el, j) => { setS(el, 'opacity', tx.toFixed(3)); setS(el, 'transform', `translate3d(0, ${((1 - tx) * (j ? -40 : 40)).toFixed(1)}px, 0)`); });
-        const bz = ease(clamp((k - 0.8) / 0.2));
-        setS(badge, 'opacity', bz.toFixed(3));
-        setS(badge, 'transform', `translate(-50%, -50%) scale(${lerp(0.3, 1, bz).toFixed(3)}) rotate(${((1 - bz) * -120).toFixed(1)}deg)`);
+        bz = ease(clamp((k - 0.8) / 0.2));
+        badgeTf(k2);
+      }
+      if (k2 !== lastK2) {
+        lastK2 = k2;
+        const el = ease(clamp(k2 / 0.8)), er = ease(clamp((k2 - 0.12) / 0.8));
+        setS(dzL, 'transform', k2 > 0 ? `translate3d(0, ${(-101 * el).toFixed(2)}%, 0) rotate(${(-3 * Math.sin(Math.PI * el)).toFixed(2)}deg)` : '');
+        setS(dzR, 'transform', k2 > 0 ? `translate3d(0, ${(101 * er).toFixed(2)}%, 0) rotate(${(-3 * Math.sin(Math.PI * er)).toFixed(2)}deg)` : '');
+        badgeTf(k2);
       }
       if (p === lastP) return;
       lastP = p;
@@ -1096,17 +1123,30 @@ function duelVar(loops) {
     const cx = 150, cy = 150, R = 112, A0 = -135, A1 = 135;
     const pt = (a, rr) => [cx + rr * Math.sin(a * Math.PI / 180), cy - rr * Math.cos(a * Math.PI / 180)];
     const arc = (a, b, rr) => { const p = pt(a, rr), q = pt(b, rr); return `M${p[0].toFixed(1)} ${p[1].toFixed(1)}A${rr} ${rr} 0 ${b - a > 180 ? 1 : 0} 1 ${q[0].toFixed(1)} ${q[1].toFixed(1)}`; };
+    svgEl('circle', { class: 'plate', cx, cy, r: 150 }, dial);
     svgEl('path', { class: 'trk', d: arc(A0, A1, R) }, dial);
     const actG = [svgEl('path', { class: 'act-g1' }, dial), svgEl('path', { class: 'act-g2' }, dial)];
     const act = svgEl('path', { class: 'act' }, dial);
     for (let i = 0; i <= 22; i++) { const a = lerp(A0, A1, i / 22), q = pt(a, R + 16), w = pt(a, R + (i % 11 === 0 ? 30 : 22)); svgEl('line', { class: 'tk', x1: q[0], y1: q[1], x2: w[0], y2: w[1] }, dial); }
-    const e0 = pt(A0, R + 40), e1 = pt(A1, R + 40);
-    svgEl('text', { class: 'end', x: e0[0], y: e0[1] + 18 }, dial).textContent = '1.25 V';
-    svgEl('text', { class: 'end', x: e1[0], y: e1[1] + 18 }, dial).textContent = '15 V';
+    const e0 = pt(A0, R), e1 = pt(A1, R);
+    svgEl('text', { class: 'end', x: e0[0] + 8, y: e0[1] + 38 }, dial).textContent = '1.25 V';
+    svgEl('text', { class: 'end', x: e1[0] - 8, y: e1[1] + 38 }, dial).textContent = '15 V';
     svgEl('circle', { class: 'kn', cx, cy, r: 74 }, dial);
     svgEl('circle', { class: 'kr', cx, cy, r: 62 }, dial);
     const nd = svgEl('line', { class: 'nd', x1: cx, y1: cy - 36, x2: cx, y2: cy - 64 }, dial);
-    const vEl = $('#var-v'), r2El = $('#var-r2'), fill = $('#var-fill'), read = $('#var-read'), stage = $('#var'), head = $('.var-head');
+    const r2El = $('#var-r2'), fill = $('#var-fill'), fin = $('#var-in'), stage = $('#var'), knob = $('.var-knob'), hint = $('.var-hint');
+    // copia blanca del título y del número dentro del nivel azul: donde sube el nivel, el texto se ve invertido
+    // se copia en el primer frame, cuando el título ya está partido en letras (así el kerning es idéntico)
+    const base = $('#var-base');
+    let vEls = $$('#var .vv');
+    const mkInv = () => {
+      const inv = base.cloneNode(true);
+      inv.removeAttribute('id'); inv.setAttribute('aria-hidden', 'true');
+      inv.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
+      inv.querySelectorAll('[style]').forEach((e) => e.removeAttribute('style'));
+      fin.appendChild(inv);
+      vEls = $$('#var .vv'); vEls[0]._t = null;
+    };
     let man = null, manP = 0, cur = 1.25;
     const uOf = (v) => (v - 1.25) / 13.75;
     function fromPointer(e) {
@@ -1123,10 +1163,11 @@ function duelVar(loops) {
       const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 0.25 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -0.25 : 0;
       if (d) { e.preventDefault(); man = clamp((man ?? cur) + d, 1.25, 15); manP = progress(); }
     });
-    const progress = () => { const r = vbox('vr'); return clamp(-r.top / Math.max(1, r.h - innerHeight)); };
-    const VM = { H: 0, rh: 0, headB: 0 };
-    measurers.push(() => { VM.H = stage.clientHeight; VM.rh = read.offsetHeight; VM.headB = head.offsetTop + head.offsetHeight + 16; });
+    const progress = () => { const r = vbox('vr'); return clamp((-r.top - 0.8 * innerHeight) / Math.max(1, r.h - 1.8 * innerHeight)); };
+    const VM = { H: 0 };
+    measurers.push(() => { VM.H = stage.clientHeight; });
     loops.push({ key: 'vr', fn: (t, dt) => {
+      if (!fin.firstChild) mkInv();
       const p = progress();
       if (man !== null && !drag && Math.abs(p - manP) > 0.03) man = null;   // al volver a hacer scroll manda el scroll
       const target = man !== null ? man : 1.25 + 13.75 * smooth(clamp((p - 0.08) / 0.84));
@@ -1136,16 +1177,18 @@ function duelVar(loops) {
       setA(act, 'd', ad); setA(actG[0], 'd', ad); setA(actG[1], 'd', ad);
       nd.setAttribute('transform', `rotate(${a.toFixed(2)} ${cx} ${cy})`);
       const cs = cur.toFixed(2);
-      if (vEl._t !== cs) {
-        vEl._t = cs; vEl.textContent = cs;
+      if (vEls[0]._t !== cs) {
+        vEls[0]._t = cs; vEls.forEach((e) => (e.textContent = cs));
         r2El.textContent = (R2(cur) >= 1000 ? (R2(cur) / 1000).toFixed(2) + ' kΩ' : Math.round(R2(cur)) + ' Ω');
         dial.setAttribute('aria-valuenow', cs);
       }
-      const lvl = 0.08 + 0.8 * u, H = VM.H, rh = VM.rh, headB = VM.headB;
-      setS(fill, 'transform', `scaleY(${lvl.toFixed(4)})`);
-      const top = H * (1 - lvl);
-      const ty = top - 14 - rh > headB ? top - 14 - H : top + rh + 18 - H;   // encima de la línea; si no cabe, debajo
-      setS(read, 'transform', `translateY(${ty.toFixed(1)}px)`);
+      const lvl = 0.06 + 0.86 * u, top = (VM.H * (1 - lvl)).toFixed(1);
+      setS(fill, 'transform', `translate3d(0, ${top}px, 0)`);
+      setS(fin, 'transform', `translate3d(0, -${top}px, 0)`);
+      // la perilla aparece cuando el sello "O" termina de llegar; el aviso se va al empezar a girar
+      const rv = vbox('vr'), kv = clamp(-rv.top / (0.8 * innerHeight));
+      setS(knob, 'opacity', smooth(clamp((kv - 0.88) / 0.12)).toFixed(3));
+      setS(hint, 'opacity', man !== null || p > 0.12 ? '0' : '1');
     } });
   }
 }

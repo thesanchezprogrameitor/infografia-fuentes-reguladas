@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=202612011544">
+  <link rel="stylesheet" href="css/style.css?v=202612011556">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
   <link rel="modulepreload" href="vendor/three.module.min.js">
   <link rel="modulepreload" href="vendor/RoomEnvironment.js">
-  <link rel="modulepreload" href="js/app.js?v=202612011544">
+  <link rel="modulepreload" href="js/app.js?v=202612011556">
 </head>
 <body>
   <canvas id="gl" aria-hidden="true"></canvas>
@@ -169,7 +169,7 @@
           </article>
           <article class="dz dz-r" id="dz-r">
             <div class="dz-sl" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-            <div class="dz-bg" aria-hidden="true"><div class="dz-level"><span>10.00 V, siempre</span></div></div>
+            <div class="dz-bg" aria-hidden="true"><div class="dz-scope"><small>Salida estable</small><div class="run"><i></i></div></div></div>
             <div class="dz-txt">
               <h3 class="dz-name">Red</h3>
               <p>La fuente conectada a la red da un voltaje continuo más económico, estable y potente.</p>
@@ -192,12 +192,14 @@
       <!-- Y si además es variable: el nivel de la pantalla es el voltaje -->
       <div class="var-pin" id="var-pin">
         <div class="var" id="var">
-          <div class="var-fill" id="var-fill"><div class="var-line"></div></div>
-          <header class="var-head">
-            <h2 data-split>Y si además es variable</h2>
-            <p>Girando el potenciómetro R2, un solo equipo alimenta circuitos que trabajan con voltajes distintos, de 1.25&nbsp;V a 15&nbsp;V.</p>
-          </header>
-          <div class="var-read" id="var-read" aria-live="off"><b id="var-v">1.25</b><span>V</span></div>
+          <div class="var-lay" id="var-base">
+            <header class="var-head">
+              <h2 data-split>Y si además es variable</h2>
+              <p>Girando el potenciómetro R2, un solo equipo alimenta circuitos que trabajan con voltajes distintos, de 1.25&nbsp;V a 15&nbsp;V.</p>
+            </header>
+            <div class="var-read" aria-live="off"><b class="vv">1.25</b><span>V</span></div>
+          </div>
+          <div class="var-fill" id="var-fill" aria-hidden="true"><div class="var-in" id="var-in"></div></div>
           <div class="var-knob">
             <svg id="var-dial" viewBox="0 0 300 300" role="slider" tabindex="0" aria-label="Potenciómetro R2" aria-valuemin="1.25" aria-valuemax="15" aria-valuenow="1.25"></svg>
             <div class="var-r2"><small>R2</small><b id="var-r2">0 Ω</b></div>
@@ -253,9 +255,9 @@
     </div>
   </footer>
 
-  <script src="vendor/gsap.min.js?v=202612011544"></script>
-  <script src="vendor/ScrollTrigger.min.js?v=202612011544"></script>
-  <script src="vendor/lenis.min.js?v=202612011544"></script>
-  <script type="module" src="js/app.js?v=202612011544"></script>
+  <script src="vendor/gsap.min.js?v=202612011556"></script>
+  <script src="vendor/ScrollTrigger.min.js?v=202612011556"></script>
+  <script src="vendor/lenis.min.js?v=202612011556"></script>
+  <script type="module" src="js/app.js?v=202612011556"></script>
 </body>
 </html>
