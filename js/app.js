@@ -403,7 +403,7 @@ function mainScene() {
   ];
 
   precompile(renderer, scene, cam);
-  const st = { m: 0, S: 0, exit: 0 };
+  const st = { m: 0, S: 0, exit: 0, dive: 0 };
   const P = new THREE.Vector3(), L = new THREE.Vector3(), V = new THREE.Vector3();
   function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
   resize();
@@ -411,20 +411,21 @@ function mainScene() {
   let lastExt = -1;
 
   function render(t) {
-    const { m, S, exit } = st;
+    const { m, S, dive } = st;
     const gP = ease(clamp((m - 0.84) / 0.16));
     const lt = ease(clamp(S - 4));
-    const lift = exit * 9, out = 0;
+    const lift = 0, out = 0, dv = ease(clamp(dive / 0.75)), dvo = smooth(clamp(dive / 0.4));
     const slide = mobile() ? 4.2 : 7;
     // --- productos: uno a la vez en el centro, luego todos en fila
     prods.forEach((p, i) => {
       const single = ease(clamp(1 - Math.abs(S - i) * 1.05));
-      const s = lerp(p.s * single, p.s * 0.6, lt) * gP * (1 - out);
+      const isR = i === 3;
+      const s = lerp(p.s * single, p.s * 0.6, lt) * gP * (1 - out) * (isR ? 1 + dv * 0.5 : 1 - dvo);
       p.piv.visible = s > 0.004;
       if (!p.piv.visible) return;
       p.piv.scale.setScalar(s);
-      p.piv.position.set(lerp((i - S) * slide, LX[i], lt), lerp(p.y, 0.1, lt) + lift, lerp(-Math.abs(i - S) * 2.5, 0, lt));
-      p.piv.rotation.y = p.base + (i - S) * 1.3 * (1 - lt) + 0.28 * Math.sin(t * 0.45 + i * 1.7);
+      p.piv.position.set(lerp((i - S) * slide, LX[i], lt) * (isR ? 1 - dv : 1), lerp(p.y, 0.1, lt) + lift + (isR ? dv * 0.6 : -dvo * 2.5), lerp(-Math.abs(i - S) * 2.5, 0, lt));
+      p.piv.rotation.y = p.base + (i - S) * 1.3 * (1 - lt) + 0.28 * Math.sin(t * 0.45 + i * 1.7) * (isR ? 1 - dv : 1) + (isR ? dv * (0.55 - p.base) : (i - 2) * dvo * 1.2);
     });
 
     // --- puente: diodos que conducen y partículas de corriente
@@ -454,6 +455,7 @@ function mainScene() {
     const A = camSingle(), B = camLine();
     P.lerpVectors(A.p, B.p, lt); L.lerpVectors(A.l, B.l, lt);
     P.x += Math.sin(t * 0.35) * 0.12; P.y += Math.sin(t * 0.27) * 0.08;
+    if (dive > 0) { P.lerp(V.set(0, 1.6, mobile() ? 7 : 5.5), dv); L.lerp(V.set(0, 0.75, 0), dv); }
     cam.position.copy(P); cam.lookAt(L);
     key.target.position.copy(L); key.position.set(L.x + 3, 10, 6);
     const ext = lerp(6, 15, lt);
@@ -464,6 +466,7 @@ function mainScene() {
 
   return {
     st, render, CO,
+    reg: { o: rg.g, l: [0, 0.35, 0] },
     project(c) {
       if (c.o) c.o.localToWorld(V.set(c.l[0], c.l[1], c.l[2])); else V.fromArray(c.w);
       V.project(cam);
@@ -927,7 +930,7 @@ function impScene() {
   let acc = 0, hitT = -1, lastPh3 = -1, ready = !renderer.compileAsync;
   if (!ready) renderer.compileAsync(scene, cam).then(() => (ready = true), () => (ready = true));
   return {
-    progress() { const r = vbox('imp'); return clamp(-r.top / Math.max(1, r.h - innerHeight)); },
+    progress() { const r = vbox('imp'); return clamp((-r.top - innerHeight) / Math.max(1, r.h - 2 * innerHeight)); },
     visible() { const r = vbox('imp'); return r.bottom > 0 && r.top < innerHeight; },
     render(t, dt, p) {
       if (!ready) return;
@@ -1004,8 +1007,6 @@ function impScene() {
 function zoneFx() {
   if (!HAS_GSAP || REDUCE) return;
   // importancia: telón oscuro que sube con esquinas redondeadas
-  G.fromTo('#importancia', { clipPath: 'inset(140px 4% 0px 4% round 56px)' }, { clipPath: 'inset(0% 0% 0% 0% round 0px)', ease: 'none', scrollTrigger: { trigger: '#importancia', start: 'top bottom', end: 'top 15%', scrub: true } });
-  G.to('#scene', { scale: 0.94, opacity: 0.35, ease: 'none', scrollTrigger: { trigger: '#importancia', start: 'top bottom', end: 'top top', scrub: true } });
   // tarjetas: entran girando desde abajo
   // duelo: cada lado llega desde su borde, la O cae en medio
   const dt0 = { trigger: '#duel-pin', start: 'top 85%', end: 'top top', scrub: true };
@@ -1203,9 +1204,10 @@ function heroMeasure() {
 measurers.push(heroMeasure);
 const flyBox = document.createElement('div');
 flyBox.className = 'dash-fly'; flyBox.setAttribute('aria-hidden', 'true');
-const FLY = [0, 1, 2, 3, 4].map(() => flyBox.appendChild(document.createElement('i')));
+// cada trazo lleva tres fantasmas detrás (estela) y gira sobre sí mismo mientras vuela
+const FLY = [0, 1, 2, 3, 4].map(() => [0, 1, 2, 3].map((j) => { const e = flyBox.appendChild(document.createElement('i')); if (j) e.className = 'gh'; return e; }));
 document.body.appendChild(flyBox);
-const gDash = $('#g-dash'), chainLis = $$('#chain li'), sceneEl = $('#scene');
+const sceneEl = $('#scene'), gDash = $('#g-dash'), gWave = $('#g-wave'), chainLis = $$('#chain li'), stBig = $('#statement'), stRead = $('.st-read');
 const DF = { ok: false, d: [], c: [] };
 let lastFly = -1;
 function flyMeasure() {
@@ -1226,25 +1228,78 @@ function dashFly(mv, ir, tr, vh) {
   const on = mv > 0 && mv < 1;
   setS(flyBox, 'visibility', on ? 'visible' : 'hidden');
   setS(gDash, 'visibility', mv > 0 ? 'hidden' : 'visible');
-  const shown = mv >= 1 ? 1 : smooth(clamp((mv - 0.86) / 0.12));
-  chainLis.forEach((li) => setS(li, 'opacity', shown.toFixed(3)));
-  if (!on) return;
+  // la línea continua se estira como una descarga y se apaga; el texto se va hacia arriba
+  const kw = smooth(clamp(mv / 0.3));
+  setS(gWave, 'transform', mv > 0 ? `scaleX(${(1 + kw * 1.6).toFixed(3)}) scaleY(${(1 - kw * 0.8).toFixed(3)})` : '');
+  setS(gWave, 'opacity', (1 - kw).toFixed(3));
+  const ko = smooth(clamp(mv / 0.55));
+  [stBig, stRead].forEach((el, j) => {
+    setS(el, 'opacity', (1 - ko).toFixed(3));
+    setS(el, 'transform', mv > 0 ? `translateY(${(-ko * (60 + j * 50)).toFixed(1)}px)` : '');
+  });
   const stTop = Math.min(Math.max(ir.top, 0), ir.top + ir.h - vh);          // la franja de la declaración, fija arriba hasta que se va
   const scTop = Math.min(Math.max(tr.top, 0), tr.top + tr.h - vh);          // la escena de la teoría
-  FLY.forEach((el, i) => {
-    const e = ease(clamp((mv - 0.04 - i * 0.05) / 0.7)), a = Math.sin(Math.PI * e);
-    const d = DF.d[i], c = DF.c[i] || DF.c[DF.c.length - 1];
-    const x = lerp(d[0], c[0], e) + a * (i - 2) * 26, y = lerp(stTop + d[1], scTop + c[1], e) - a * (60 + i * 18);
-    const w = lerp(d[2], c[2], e), h = lerp(d[3], c[3], e);
-    const fade = 1 - smooth(clamp((mv - 0.86) / 0.12));
-    setS(el, 'width', w.toFixed(1) + 'px'); setS(el, 'height', h.toFixed(1) + 'px');
-    setS(el, 'borderRadius', (h * e * 0.5).toFixed(1) + 'px');
-    setS(el, 'transform', `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${(a * (i - 2) * 9).toFixed(2)}deg)`);
+  const at = (i, e) => {
+    const a = Math.sin(Math.PI * e), d = DF.d[i], c = DF.c[i] || DF.c[DF.c.length - 1];
+    return [lerp(d[0], c[0], e) + a * (i - 2) * 34, lerp(stTop + d[1], scTop + c[1], e) - a * (70 + i * 22), lerp(d[2], c[2], e), lerp(d[3], c[3], e), a];
+  };
+  FLY.forEach((els, i) => {
+    const e = on ? ease(clamp((mv - 0.04 - i * 0.06) / 0.62)) : mv >= 1 ? 1 : 0;
+    const land = smooth(clamp((e - 0.9) / 0.1));
+    const li = chainLis[i];
+    if (li) {
+      setS(li, 'opacity', land.toFixed(3));
+      setS(li, 'transform', land > 0 && land < 1 ? `scale(${(1 + 0.16 * Math.sin(Math.PI * land)).toFixed(3)})` : '');
+    }
+    if (!on) return;
     // la primera etapa queda azul (activa); las demás se aclaran hasta el gris de los botones
     const wv = i === 0 ? 0 : smooth(clamp((e - 0.55) / 0.45));
-    setS(el, 'background', `rgba(${Math.round(lerp(26, 255, wv))}, ${Math.round(lerp(47, 255, wv))}, ${Math.round(lerp(251, 255, wv))}, ${lerp(1, 0.55, wv).toFixed(3)})`);
-    setS(el, 'opacity', fade.toFixed(3));
+    const bg = `rgba(${Math.round(lerp(26, 255, wv))}, ${Math.round(lerp(47, 255, wv))}, ${Math.round(lerp(251, 255, wv))}, ${lerp(1, 0.55, wv).toFixed(3)})`;
+    els.forEach((el, j) => {
+      const ej = j ? clamp(e - j * 0.045) : e;
+      const [x, y, w, h, a] = at(i, ej);
+      setS(el, 'width', w.toFixed(1) + 'px'); setS(el, 'height', h.toFixed(1) + 'px');
+      setS(el, 'borderRadius', (h * Math.max(ej, 0.15) * 0.5).toFixed(1) + 'px');
+      setS(el, 'transform', `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${(a * (i - 2) * 10).toFixed(2)}deg) rotateX(${(ej * 360).toFixed(1)}deg)`);
+      setS(el, 'background', j ? '#1a2ffb' : bg);
+      setS(el, 'opacity', (j ? (0.34 / j) * a * (1 - land) : 1 - land).toFixed(3));
+    });
   });
+}
+
+// Teoría → Importancia: la escena se acerca al LM317 y desde él se abre un círculo que deja ver Importancia
+// (Importancia se monta sobre el final de la teoría; mientras el círculo crece, las dos están fijas)
+const impSec = $('#importancia'), portal = document.createElement('div');
+portal.className = 'portal'; portal.setAttribute('aria-hidden', 'true');
+document.body.appendChild(portal);
+let lastDive = -1;
+function diveFx(dv, ir) {
+  if (!impSec) return;
+  const vw = innerWidth, vh = innerHeight;
+  // antes de la zambullida Importancia está oculta (sube por debajo sin verse); después, sin recorte
+  if (dv <= 0 || dv >= 1) {
+    if (lastDive !== dv) {
+      lastDive = dv;
+      setS(impSec, 'clipPath', dv >= 1 ? 'none' : 'circle(0px at 50% 50%)');
+      setS(portal, 'visibility', 'hidden');
+      setS(sceneEl, 'opacity', dv >= 1 ? '0' : '1'); setS(coLayer, 'opacity', dv >= 1 ? '0' : '1');
+    }
+    return;
+  }
+  lastDive = dv;
+  let cx = vw / 2, cy = vh * 0.45;
+  if (gl) { const q = gl.project(gl.reg); cx = q[0]; cy = q[1]; }
+  const g = ease(clamp((dv - 0.28) / 0.72));
+  const R = Math.max(0, g * Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy)) * 1.02);
+  // ir.top es el borde superior de Importancia en pantalla (negativo durante la zambullida)
+  setS(impSec, 'clipPath', `circle(${R.toFixed(1)}px at ${cx.toFixed(1)}px ${(cy - ir.top).toFixed(1)}px)`);
+  const rimA = R > 0.5 ? (1 - smooth(clamp((g - 0.55) / 0.4))) : 0;
+  setS(portal, 'visibility', rimA > 0.01 ? 'visible' : 'hidden');
+  setS(portal, 'opacity', rimA.toFixed(3));
+  setS(portal, 'width', (2 * R).toFixed(1) + 'px'); setS(portal, 'height', (2 * R).toFixed(1) + 'px');
+  setS(portal, 'transform', `translate3d(${(cx - R).toFixed(1)}px, ${(cy - R).toFixed(1)}px, 0)`);
+  const fo = smooth(clamp(dv / 0.35));
+  setS(sceneEl, 'opacity', (1 - fo).toFixed(3)); setS(coLayer, 'opacity', (1 - fo).toFixed(3));
 }
 
 function heroOut(p) {
@@ -1343,7 +1398,7 @@ function placeCallouts(S, m, imp, t, tr) {
 }
 
 function theoryS(tb) {
-  const total = tb.h - innerHeight;
+  const total = tb.h - 2.4 * innerHeight;
   const p = clamp(-tb.top / Math.max(1, total));
   const seg = p * (NSTEP - 1), k = Math.min(NSTEP - 2, Math.floor(seg)), f = seg - k;
   return k + smooth(clamp((f - 0.28) / 0.5));
@@ -1409,21 +1464,24 @@ function frame(now) {
   const tr = vbox('theory');
   m = clamp(1 - tr.top / vh);
   S = theoryS(tr);
-  imp = clamp(1 - tr.bottom / vh);
+  const ir2 = vbox('imp');
+  const dive = clamp(-ir2.top / vh);
+  imp = 0;
 
   updateDom(S);
-  const showMain = tr.bottom > 0 && tr.top < vh;
+  const showMain = tr.bottom > 0 && tr.top < vh && dive < 1;
   if (gl) {
     setS(glEl, 'visibility', showMain ? 'visible' : 'hidden');
     setS(coLayer, 'visibility', showMain ? 'visible' : 'hidden');
     if (showMain) {
-      Object.assign(gl.st, { m, S, exit: imp });
+      Object.assign(gl.st, { m, S, exit: 0, dive });
       sigDraw(S, m, T);
       gl.render(T);
       placeCallouts(S, m, imp, T, tr);
     }
   }
   dashFly(REDUCE ? (m > 0.5 ? 1 : 0) : m, vbox('intro'), tr, vh);
+  diveFx(dive, ir2);
   const hp = clamp(scrollPos() / (vh * 0.95));
   heroOut(hp);
   if (hero && hp < 1) hero.render(T, REDUCE ? 0 : dt, hp);
@@ -1481,7 +1539,7 @@ function chrome() {
   $$('a[href^="#"]').forEach((a) => a.addEventListener('click', (ev) => {
     const id = a.getAttribute('href'), tg = id === '#inicio' ? null : $(id);
     ev.preventDefault();
-    const y = tg ? tg.getBoundingClientRect().top + scrollY : 0;
+    const y = tg ? tg.getBoundingClientRect().top + scrollY + (id === '#importancia' ? innerHeight : 0) : 0;   // Importancia empieza tras la zambullida
     if (lenis) lenis.scrollTo(y, { duration: 1.6 }); else scrollTo({ top: y, behavior: REDUCE ? 'auto' : 'smooth' });
   }));
   const links = $$('[data-nav]'), secs = links.map((a) => $('#' + a.dataset.nav));
