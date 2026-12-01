@@ -813,24 +813,30 @@ function glyph(loops) {
   const sec = $('#intro'), wave = $('#g-wave'), ring = $('#g-ring'), dash = $('#g-dash'), lab = $('#g-lab');
   const rk = $('#rd-k'), rv = $('#rd-v'), rs = $('#rd-s');
   if (!sec || !wave) return;
-  let side = 0;
+  let side = 0, lastLab = -1;
+  const LABS = ['Corriente alterna', 'Rectificada, 120 Hz', 'Filtrada, con rizo', 'Corriente continua'];
   const gbuf = new Array(141);
   loops.push({ key: 'intro', fn: (t) => {
     const r = vbox('intro'), vh = innerHeight;
     const p = clamp((-r.top - vh) / Math.max(1, r.h - 2 * vh));
-    const q = ease(clamp((p - 0.28) / 0.55));
-    const x0 = lerp(92, 70, q), x1 = lerp(308, 330, q), cy = lerp(200, 170, q), A = 72 * (1 - q);
+    const q = clamp((p - 0.1) / 0.78), ph = q * 3, i0 = Math.min(2, Math.floor(ph)), f = smooth(clamp(ph - i0)), qs = smooth(q);
+    const x0 = lerp(92, 70, qs), x1 = lerp(308, 330, qs);
     for (let i = 0; i <= 140; i++) {
-      const u = i / 140;
-      gbuf[i] = (i ? 'L' : 'M') + lerp(x0, x1, u).toFixed(1) + ' ' + (cy - A * Math.sin(2 * Math.PI * (u * 1.5 - t * 0.45))).toFixed(1);
+      const u = i / 140, sn = Math.sin(2 * Math.PI * (u * 1.5 - t * 0.45)), ab = Math.abs(sn);
+      // 0 alterna, 1 rectificada (|sen|, el doble de pulsos), 2 filtrada (casi plana, con rizo), 3 continua
+      const ya = i0 === 0 ? 200 - 72 * sn : i0 === 1 ? 242 - 72 * ab : 242 - 72 * (0.86 + 0.14 * ab);
+      const yb = i0 === 0 ? 242 - 72 * ab : i0 === 1 ? 242 - 72 * (0.86 + 0.14 * ab) : 170;
+      gbuf[i] = (i ? 'L' : 'M') + lerp(x0, x1, u).toFixed(1) + ' ' + lerp(ya, yb, f).toFixed(1);
     }
     wave.setAttribute('d', gbuf.join(''));
-    ring.style.strokeDashoffset = (1068.1 * q).toFixed(1);
-    ring.style.opacity = (1 - 0.4 * q).toFixed(3);
-    dash.style.opacity = clamp((q - 0.35) / 0.4).toFixed(3);
-    dash.style.transform = `translateY(${lerp(40, 0, q).toFixed(1)}px)`;
-    lab.textContent = q > 0.5 ? 'Corriente continua' : 'Corriente alterna';
-    const s = p > 0.58 ? 1 : 0;
+    setS(ring, 'strokeDashoffset', (1068.1 * qs).toFixed(1));
+    setS(ring, 'opacity', (1 - 0.4 * qs).toFixed(3));
+    const dq = smooth(clamp((q - 0.78) / 0.22));
+    setS(dash, 'opacity', dq.toFixed(3));
+    setS(dash, 'transform', `translateY(${lerp(40, 0, dq).toFixed(1)}px)`);
+    const li = Math.min(3, Math.round(ph));
+    if (li !== lastLab) { lastLab = li; lab.textContent = LABS[li]; ring.classList.toggle('dc', li === 3); }
+    const s = q > 0.9 ? 1 : 0;
     if (s !== side) {
       side = s;
       rk.textContent = s ? 'Sale' : 'Entra';
@@ -1195,6 +1201,52 @@ function heroMeasure() {
   lastHP = -1;
 }
 measurers.push(heroMeasure);
+const flyBox = document.createElement('div');
+flyBox.className = 'dash-fly'; flyBox.setAttribute('aria-hidden', 'true');
+const FLY = [0, 1, 2, 3, 4].map(() => flyBox.appendChild(document.createElement('i')));
+document.body.appendChild(flyBox);
+const gDash = $('#g-dash'), chainLis = $$('#chain li'), sceneEl = $('#scene');
+const DF = { ok: false, d: [], c: [] };
+let lastFly = -1;
+function flyMeasure() {
+  if (!glyphEl || !chainLis.length) return;
+  const st = $('.st-stick').getBoundingClientRect(), g = glyphEl.getBoundingClientRect();
+  const k = Math.min(g.width / 400, g.height / 420), gx = g.left - st.left + (g.width - 400 * k) / 2, gy = g.top - st.top + (g.height - 420 * k) / 2;
+  // trazos de la línea punteada: M70 245H330 con dasharray 36 22 (el último mide 28)
+  DF.d = FLY.map((_, i) => { const x = 70 + i * 58; return [gx + x * k, gy + 236 * k, Math.min(36, 330 - x) * k, 18 * k]; });
+  DF.c = chainLis.map((li) => [li.offsetLeft, li.offsetTop, li.offsetWidth, li.offsetHeight]);
+  DF.ok = true; lastFly = -1;
+}
+measurers.push(flyMeasure);
+function dashFly(mv, ir, tr, vh) {
+  if (!DF.ok) return;
+  const key = mv <= 0 ? 0 : mv >= 1 ? 1 : mv;
+  if (key === lastFly) return;
+  lastFly = key;
+  const on = mv > 0 && mv < 1;
+  setS(flyBox, 'visibility', on ? 'visible' : 'hidden');
+  setS(gDash, 'visibility', mv > 0 ? 'hidden' : 'visible');
+  const shown = mv >= 1 ? 1 : smooth(clamp((mv - 0.86) / 0.12));
+  chainLis.forEach((li) => setS(li, 'opacity', shown.toFixed(3)));
+  if (!on) return;
+  const stTop = Math.min(Math.max(ir.top, 0), ir.top + ir.h - vh);          // la franja de la declaración, fija arriba hasta que se va
+  const scTop = Math.min(Math.max(tr.top, 0), tr.top + tr.h - vh);          // la escena de la teoría
+  FLY.forEach((el, i) => {
+    const e = ease(clamp((mv - 0.04 - i * 0.05) / 0.7)), a = Math.sin(Math.PI * e);
+    const d = DF.d[i], c = DF.c[i] || DF.c[DF.c.length - 1];
+    const x = lerp(d[0], c[0], e) + a * (i - 2) * 26, y = lerp(stTop + d[1], scTop + c[1], e) - a * (60 + i * 18);
+    const w = lerp(d[2], c[2], e), h = lerp(d[3], c[3], e);
+    const fade = 1 - smooth(clamp((mv - 0.86) / 0.12));
+    setS(el, 'width', w.toFixed(1) + 'px'); setS(el, 'height', h.toFixed(1) + 'px');
+    setS(el, 'borderRadius', (h * e * 0.5).toFixed(1) + 'px');
+    setS(el, 'transform', `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${(a * (i - 2) * 9).toFixed(2)}deg)`);
+    // la primera etapa queda azul (activa); las demás se aclaran hasta el gris de los botones
+    const wv = i === 0 ? 0 : smooth(clamp((e - 0.55) / 0.45));
+    setS(el, 'background', `rgba(${Math.round(lerp(26, 255, wv))}, ${Math.round(lerp(47, 255, wv))}, ${Math.round(lerp(251, 255, wv))}, ${lerp(1, 0.55, wv).toFixed(3)})`);
+    setS(el, 'opacity', fade.toFixed(3));
+  });
+}
+
 function heroOut(p) {
   if (!heroFrame || p === lastHP) return;
   lastHP = p;
@@ -1284,7 +1336,7 @@ function placeCallouts(S, m, imp, t, tr) {
       c.dot.setAttribute('cx', sx.toFixed(1)); c.dot.setAttribute('cy', sy.toFixed(1));
       c.ring.setAttribute('cx', sx.toFixed(1)); c.ring.setAttribute('cy', sy.toFixed(1));
       c.ring.setAttribute('r', (6 + 3 * Math.sin(t * 3)).toFixed(2));
-      c.line.style.opacity = (w * 0.7).toFixed(3); c.dot.style.opacity = w.toFixed(3); c.ring.style.opacity = (w * 0.6).toFixed(3);
+      setS(c.line, 'opacity', (w * 0.7).toFixed(3)); setS(c.dot, 'opacity', w.toFixed(3)); setS(c.ring, 'opacity', (w * 0.6).toFixed(3));
     }
     if (c.evEl) c.evEl.textContent = gl.eventAt(t);
   });
@@ -1371,6 +1423,7 @@ function frame(now) {
       placeCallouts(S, m, imp, T, tr);
     }
   }
+  dashFly(REDUCE ? (m > 0.5 ? 1 : 0) : m, vbox('intro'), tr, vh);
   const hp = clamp(scrollPos() / (vh * 0.95));
   heroOut(hp);
   if (hero && hp < 1) hero.render(T, REDUCE ? 0 : dt, hp);
