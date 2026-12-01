@@ -403,7 +403,7 @@ function mainScene() {
   ];
 
   precompile(renderer, scene, cam);
-  const st = { m: 0, S: 0, exit: 0, dive: 0 };
+  const st = { m: 0, S: 0, exit: 0 };
   const P = new THREE.Vector3(), L = new THREE.Vector3(), V = new THREE.Vector3();
   function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
   resize();
@@ -411,21 +411,20 @@ function mainScene() {
   let lastExt = -1;
 
   function render(t) {
-    const { m, S, dive } = st;
+    const { m, S, exit } = st;
     const gP = ease(clamp((m - 0.84) / 0.16));
     const lt = ease(clamp(S - 4));
-    const lift = 0, out = 0, dv = ease(clamp(dive / 0.75)), dvo = smooth(clamp(dive / 0.4));
+    const lift = exit * 9, out = 0;
     const slide = mobile() ? 4.2 : 7;
     // --- productos: uno a la vez en el centro, luego todos en fila
     prods.forEach((p, i) => {
       const single = ease(clamp(1 - Math.abs(S - i) * 1.05));
-      const isR = i === 3;
-      const s = lerp(p.s * single, p.s * 0.6, lt) * gP * (1 - out) * (isR ? 1 + dv * 0.5 : 1 - dvo);
+      const s = lerp(p.s * single, p.s * 0.6, lt) * gP * (1 - out);
       p.piv.visible = s > 0.004;
       if (!p.piv.visible) return;
       p.piv.scale.setScalar(s);
-      p.piv.position.set(lerp((i - S) * slide, LX[i], lt) * (isR ? 1 - dv : 1), lerp(p.y, 0.1, lt) + lift + (isR ? dv * 0.6 : -dvo * 2.5), lerp(-Math.abs(i - S) * 2.5, 0, lt));
-      p.piv.rotation.y = p.base + (i - S) * 1.3 * (1 - lt) + 0.28 * Math.sin(t * 0.45 + i * 1.7) * (isR ? 1 - dv : 1) + (isR ? dv * (0.55 - p.base) : (i - 2) * dvo * 1.2);
+      p.piv.position.set(lerp((i - S) * slide, LX[i], lt), lerp(p.y, 0.1, lt) + lift, lerp(-Math.abs(i - S) * 2.5, 0, lt));
+      p.piv.rotation.y = p.base + (i - S) * 1.3 * (1 - lt) + 0.28 * Math.sin(t * 0.45 + i * 1.7);
     });
 
     // --- puente: diodos que conducen y partículas de corriente
@@ -455,7 +454,6 @@ function mainScene() {
     const A = camSingle(), B = camLine();
     P.lerpVectors(A.p, B.p, lt); L.lerpVectors(A.l, B.l, lt);
     P.x += Math.sin(t * 0.35) * 0.12; P.y += Math.sin(t * 0.27) * 0.08;
-    if (dive > 0) { P.lerp(V.set(0, 1.6, mobile() ? 7 : 5.5), dv); L.lerp(V.set(0, 0.75, 0), dv); }
     cam.position.copy(P); cam.lookAt(L);
     key.target.position.copy(L); key.position.set(L.x + 3, 10, 6);
     const ext = lerp(6, 15, lt);
@@ -466,7 +464,6 @@ function mainScene() {
 
   return {
     st, render, CO,
-    reg: { o: rg.g, l: [0, 0.35, 0] },
     project(c) {
       if (c.o) c.o.localToWorld(V.set(c.l[0], c.l[1], c.l[2])); else V.fromArray(c.w);
       V.project(cam);
@@ -1207,7 +1204,7 @@ flyBox.className = 'dash-fly'; flyBox.setAttribute('aria-hidden', 'true');
 // cada trazo lleva tres fantasmas detrás (estela) y gira sobre sí mismo mientras vuela
 const FLY = [0, 1, 2, 3, 4].map(() => [0, 1, 2, 3].map((j) => { const e = flyBox.appendChild(document.createElement('i')); if (j) e.className = 'gh'; return e; }));
 document.body.appendChild(flyBox);
-const sceneEl = $('#scene'), gDash = $('#g-dash'), gWave = $('#g-wave'), chainLis = $$('#chain li'), stBig = $('#statement'), stRead = $('.st-read');
+const gDash = $('#g-dash'), gWave = $('#g-wave'), chainLis = $$('#chain li'), stBig = $('#statement'), stRead = $('.st-read');
 const DF = { ok: false, d: [], c: [] };
 let lastFly = -1;
 function flyMeasure() {
@@ -1267,39 +1264,50 @@ function dashFly(mv, ir, tr, vh) {
   });
 }
 
-// Teoría → Importancia: la escena se acerca al LM317 y desde él se abre un círculo que deja ver Importancia
-// (Importancia se monta sobre el final de la teoría; mientras el círculo crece, las dos están fijas)
-const impSec = $('#importancia'), portal = document.createElement('div');
-portal.className = 'portal'; portal.setAttribute('aria-hidden', 'true');
-document.body.appendChild(portal);
-let lastDive = -1;
-function diveFx(dv, ir) {
+// Teoría → Importancia. Importancia se monta sobre el final de la teoría y las dos quedan fijas una pantalla.
+// En esa pantalla suben columnas oscuras desde abajo, desparejas y temblando con borde naranja (voltaje sin
+// regular); cuando tapan todo se emparejan y el borde se vuelve azul (regulado); ahí se cambia de escena y
+// salen hacia arriba, primero las del centro, dejando ver Importancia. Solo se animan transformaciones.
+const BAR_SWAP = 0.56;
+const impSec = $('#importancia'), barBox = document.createElement('div');
+barBox.className = 'bars-fx'; barBox.setAttribute('aria-hidden', 'true');
+document.body.appendChild(barBox);
+let BARS = [], barsN = 0, lastBars = -1, navApply = () => {};
+function barsBuild() {
+  const n = mobile() ? 8 : 16;
+  if (n === barsN) return;
+  barsN = n; barBox.textContent = '';
+  let sd = 5;
+  const rr = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+  BARS = Array.from({ length: n }, (_, i) => {
+    const el = barBox.appendChild(document.createElement('i'));
+    el.style.left = (i * 100 / n) + '%'; el.style.width = `calc(${100 / n}% + 1px)`;
+    return { el, d: rr() * 0.14, ph: rr() * 6.28, f: 4 + rr() * 4, out: Math.abs(i - (n - 1) / 2) / ((n - 1) / 2) };
+  });
+}
+barsBuild();
+onResize(barsBuild);
+function barsFx(dv, t) {
   if (!impSec) return;
-  const vw = innerWidth, vh = innerHeight;
-  // antes de la zambullida Importancia está oculta (sube por debajo sin verse); después, sin recorte
-  if (dv <= 0 || dv >= 1) {
-    if (lastDive !== dv) {
-      lastDive = dv;
-      setS(impSec, 'clipPath', dv >= 1 ? 'none' : 'circle(0px at 50% 50%)');
-      setS(portal, 'visibility', 'hidden');
-      setS(sceneEl, 'opacity', dv >= 1 ? '0' : '1'); setS(coLayer, 'opacity', dv >= 1 ? '0' : '1');
-    }
-    return;
-  }
-  lastDive = dv;
-  let cx = vw / 2, cy = vh * 0.45;
-  if (gl) { const q = gl.project(gl.reg); cx = q[0]; cy = q[1]; }
-  const g = ease(clamp((dv - 0.28) / 0.72));
-  const R = Math.max(0, g * Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy)) * 1.02);
-  // ir.top es el borde superior de Importancia en pantalla (negativo durante la zambullida)
-  setS(impSec, 'clipPath', `circle(${R.toFixed(1)}px at ${cx.toFixed(1)}px ${(cy - ir.top).toFixed(1)}px)`);
-  const rimA = R > 0.5 ? (1 - smooth(clamp((g - 0.55) / 0.4))) : 0;
-  setS(portal, 'visibility', rimA > 0.01 ? 'visible' : 'hidden');
-  setS(portal, 'opacity', rimA.toFixed(3));
-  setS(portal, 'width', (2 * R).toFixed(1) + 'px'); setS(portal, 'height', (2 * R).toFixed(1) + 'px');
-  setS(portal, 'transform', `translate3d(${(cx - R).toFixed(1)}px, ${(cy - R).toFixed(1)}px, 0)`);
-  const fo = smooth(clamp(dv / 0.35));
-  setS(sceneEl, 'opacity', (1 - fo).toFixed(3)); setS(coLayer, 'opacity', (1 - fo).toFixed(3));
+  const vh = innerHeight;
+  const on = dv > 0 && dv < 1;
+  if (!on && lastBars === dv) return;
+  lastBars = dv;
+  setS(barBox, 'visibility', on ? 'visible' : 'hidden');
+  const vis = dv >= BAR_SWAP ? 'visible' : 'hidden';
+  if (impSec.style.visibility !== vis) { setS(impSec, 'visibility', vis); navApply(); }
+  setS(coLayer, 'opacity', (1 - smooth(clamp(dv / 0.25))).toFixed(3));
+  if (!on) return;
+  const calm = smooth(clamp((dv - 0.38) / 0.16));          // 0 = sin regular, 1 = regulado
+  const capC = `rgb(${Math.round(lerp(255, 125, calm))}, ${Math.round(lerp(90, 141, calm))}, ${Math.round(lerp(31, 255, calm))})`;
+  BARS.forEach((b) => {
+    const rise = ease(clamp((dv - b.d) / 0.36));
+    const jit = (0.1 * Math.sin(t * b.f + b.ph) + 0.05 * Math.sin(t * b.f * 2.3 + b.ph * 1.7)) * (1 - calm);
+    const h = rise * (1.03 + jit * rise);
+    const go = ease(clamp((dv - 0.58 - b.out * 0.12) / 0.3));
+    setS(b.el, 'transform', `translate3d(0, ${(vh * (1 - h) - go * vh * 1.4).toFixed(1)}px, 0)`);
+    setS(b.el, 'borderTopColor', capC);
+  });
 }
 
 function heroOut(p) {
@@ -1469,24 +1477,24 @@ function frame(now) {
   imp = 0;
 
   updateDom(S);
-  const showMain = tr.bottom > 0 && tr.top < vh && dive < 1;
+  const showMain = tr.bottom > 0 && tr.top < vh && dive < BAR_SWAP;
   if (gl) {
     setS(glEl, 'visibility', showMain ? 'visible' : 'hidden');
     setS(coLayer, 'visibility', showMain ? 'visible' : 'hidden');
     if (showMain) {
-      Object.assign(gl.st, { m, S, exit: 0, dive });
+      Object.assign(gl.st, { m, S, exit: smooth(clamp(dive / BAR_SWAP)) });
       sigDraw(S, m, T);
       gl.render(T);
       placeCallouts(S, m, imp, T, tr);
     }
   }
   dashFly(REDUCE ? (m > 0.5 ? 1 : 0) : m, vbox('intro'), tr, vh);
-  diveFx(dive, ir2);
+  barsFx(dive, T);
   const hp = clamp(scrollPos() / (vh * 0.95));
   heroOut(hp);
   if (hero && hp < 1) hero.render(T, REDUCE ? 0 : dt, hp);
   let any3d = showMain || (hero && hp < 1);
-  if (impS && impS.visible()) { impS.render(T, dt, impS.progress()); any3d = true; }
+  if (impS && impS.visible() && dive >= BAR_SWAP) { impS.render(T, dt, impS.progress()); any3d = true; }
   if (endS && endS.render(T)) any3d = true;
   qualityTick(rdt, any3d);
   for (const l of loops) if (!l.key || inView(l.key)) l.fn(T, dt);
@@ -1546,9 +1554,14 @@ function chrome() {
   // la sección activa es la que cruza la línea al 45 % de la altura de la ventana
   if ('IntersectionObserver' in window) {
     const hit = new Set();
+    // Importancia se monta sobre el final de la teoría: mientras está oculta, la activa sigue siendo la teoría
+    navApply = () => {
+      const on = secs.filter((x) => hit.has(x) && !(x === impSec && impSec.style.visibility === 'hidden'));
+      links.forEach((a, i) => a.classList.toggle('on', on.length > 0 && on[on.length - 1] === secs[i]));
+    };
     const io = new IntersectionObserver((es) => {
       es.forEach((e) => (e.isIntersecting ? hit.add(e.target) : hit.delete(e.target)));
-      links.forEach((a, i) => a.classList.toggle('on', hit.has(secs[i])));
+      navApply();
     }, { rootMargin: '-45% 0px -55% 0px', threshold: 0 });
     secs.forEach((s) => s && io.observe(s));
   }

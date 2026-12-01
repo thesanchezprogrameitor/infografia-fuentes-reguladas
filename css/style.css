@@ -53,10 +53,11 @@ main, .end { position: relative; z-index: 1; }
 /* ---------- Datos anclados a la escena 3D ---------- */
 .dash-fly { position: fixed; inset: 0; z-index: 3; pointer-events: none; visibility: hidden; perspective: 900px; }
 .g-wave { transform-origin: 200px 170px; }
-.portal { position: fixed; left: 0; top: 0; z-index: 4; border-radius: 50%; pointer-events: none; visibility: hidden; box-shadow: 0 0 0 2px #7d8dff, 0 0 40px 6px rgba(77, 99, 255, .55), inset 0 0 60px 10px rgba(77, 99, 255, .35); }
+.bars-fx { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; overflow: hidden; }
+.bars-fx i { position: absolute; top: 0; height: 135vh; background: var(--dark); border-top: 4px solid #ff5a1f; border-bottom: 4px solid #7d8dff; will-change: transform; }
 .dash-fly i { position: absolute; left: 0; top: 0; background: var(--blue); will-change: transform; }
 .g-ring.dc { stroke: var(--blue); }
-.co-layer { inset: 0; z-index: 2; pointer-events: none; }
+.co-layer { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 #co-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 #co-svg line { stroke: var(--ink); stroke-width: 1; }
 #co-svg circle.d { fill: var(--blue); }
@@ -164,7 +165,7 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 @keyframes drop { 0% { transform: scaleY(0); transform-origin: top; } 50% { transform: scaleY(1); transform-origin: top; } 51% { transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
 
 /* ---------- Importancia: campo 3D y el regulador que llega ---------- */
-.imp { position: relative; z-index: 3; margin-top: -200svh; background: var(--dark); color: #fff; clip-path: circle(0px at 50% 50%); }
+.imp { position: relative; z-index: 3; margin-top: -200svh; background: var(--dark); color: #fff; }
 .imp-pin { position: relative; height: 480svh; }
 .imp-stick { position: sticky; top: 0; height: 100svh; overflow: hidden; }
 #imp-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
