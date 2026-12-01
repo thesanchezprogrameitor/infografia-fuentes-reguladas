@@ -165,7 +165,7 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 @keyframes drop { 0% { transform: scaleY(0); transform-origin: top; } 50% { transform: scaleY(1); transform-origin: top; } 51% { transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
 
 /* ---------- Importancia: campo 3D y el regulador que llega ---------- */
-.imp { position: relative; z-index: 3; margin-top: -200svh; background: var(--bg); color: var(--ink); }
+.imp { position: relative; z-index: 3; margin-top: -200svh; background: #08080a; color: var(--ink); }
 .imp-pin { position: relative; z-index: 1; height: 550svh; }
 .imp-stick { position: sticky; top: 0; height: 100svh; overflow: hidden; background: var(--bg); color: var(--ink); }
 #imp-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -255,8 +255,9 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .dz-badge b { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: clamp(2.4rem, 1rem + 2.8vw, 4.4rem); font-variation-settings: "wdth" 125; line-height: 1; }
 
 /* ---------- Variable: el nivel de la pantalla es el voltaje ---------- */
-.var-pin { position: relative; z-index: 1; height: 340svh; margin-top: -180svh; }
-.var { position: sticky; top: 0; height: 100svh; overflow: hidden; touch-action: pan-y; background: #ebe8e1; color: var(--ink); }
+.var-pin { position: relative; z-index: 1; height: 420svh; margin-top: -180svh; }
+.var { position: sticky; top: 0; height: 100svh; overflow: hidden; touch-action: pan-y; background: #ebe8e1; color: var(--ink); transform-origin: 50% 50%; backface-visibility: hidden; }
+.cube-shade { position: absolute; z-index: 9; left: 0; right: 0; top: 0; height: 100svh; background: #000; opacity: 0; pointer-events: none; }
 .var-head { position: absolute; z-index: 2; top: calc(var(--nav) + 4px); left: var(--gut); right: var(--gut); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); align-items: end; gap: 10px var(--gut); }
 .var-head p { color: var(--ink-2); font-size: var(--lead); }
 .var-tape { position: absolute; left: 0; right: 0; top: 44%; height: clamp(100px, 15svh, 160px); transform: translateY(-50%); background: var(--ink); overflow: hidden; }
@@ -293,7 +294,7 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .var-hint { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); transition: opacity .4s; }
 
 /* ---------- Aplicaciones (recorrido horizontal) ---------- */
-.apps { position: relative; background: var(--bg); z-index: 3; }
+.apps { position: relative; background: var(--bg); z-index: 3; margin-top: -100svh; visibility: hidden; transform-origin: 50% 50vh; backface-visibility: hidden; }
 .apps-pin { height: 100svh; padding: calc(var(--nav) + 10px) 0 clamp(20px, 4svh, 40px); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: clamp(18px, 4svh, 44px); overflow: hidden; }
 .apps .sec-head { padding-inline: var(--gut); }
 .track-wrap { min-height: 0; }

@@ -1009,8 +1009,6 @@ function zoneFx() {
   // duelo: cada lado llega desde su borde, la O cae en medio
   // variable: la sección entra inclinada como una página que se asienta
   G.from('#var', { rotateX: 12, scale: 0.86, borderRadius: 56, transformPerspective: 1600, transformOrigin: '50% 0%', ease: 'none', scrollTrigger: { trigger: '#var-pin', start: 'top bottom', end: 'top top', scrub: true } });
-  // aplicaciones: se abre como un círculo que crece
-  G.fromTo('#aplicaciones', { clipPath: 'circle(10% at 50% 0%)' }, { clipPath: 'circle(150% at 50% 0%)', ease: 'none', scrollTrigger: { trigger: '#aplicaciones', start: 'top bottom', end: 'top top', scrub: true } });
   // cierre: sube y se asienta
   G.from('.end-foot > *', { y: 30, opacity: 0, duration: 1, ease: 'expo.out', stagger: 0.08, scrollTrigger: { trigger: '.end-foot', start: 'top 98%' } });
 }
@@ -1044,6 +1042,7 @@ function parts2d(loops) {
 
 // ============================================================ Batería o red, y la fuente variable
 let duelK = 0;   // 1 cuando el duelo ya tapa Importancia
+let cubeT = 0;   // giro del cubo entre la variable y Aplicaciones
 function duelVar(loops) {
   const pinD = $('#duel-pin');
   if (pinD) {
@@ -1175,7 +1174,7 @@ function duelVar(loops) {
       const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 0.25 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -0.25 : 0;
       if (d) { e.preventDefault(); man = clamp((man ?? cur) + d, 1.25, 15); manP = progress(); }
     });
-    const progress = () => { const r = vbox('vr'); return clamp((-r.top - 0.8 * innerHeight) / Math.max(1, r.h - 1.8 * innerHeight)); };
+    const progress = () => { const r = vbox('vr'); return clamp((-r.top - 0.8 * innerHeight) / Math.max(1, r.h - 2.6 * innerHeight)); };
     // recorrido con paradas: entre parada y parada la perilla gira y luego se queda quieta un rato
     const NS = STOPS.length - 1;
     const scrollV = (p) => {
@@ -1191,7 +1190,7 @@ function duelVar(loops) {
       setA(nd, 'transform', `rotate(${a.toFixed(2)} ${cx} ${cy})`);
       const nt = Math.round(u * NT);
       if (nt !== lastTk) { lastTk = nt; ticks.forEach((el, i) => el.classList.toggle('on', i <= nt)); }
-      setS(strip, 'transform', `translate3d(${(-(cur - 1.25) * PX()).toFixed(1)}px, 0, 0)`);
+      setS(strip, 'transform', `translate3d(${(-(cur - 1.25) * PX() - Math.pow(cubeT, 2) * innerWidth * 2.2).toFixed(1)}px, 0, 0)`);
       const cs = cur.toFixed(2);
       if (vEl._t !== cs) {
         vEl._t = cs; vEl.textContent = cs;
@@ -1374,6 +1373,37 @@ function barsFx(dv, t) {
   });
 }
 
+// Variable → Aplicaciones: un cubo que gira. Aplicaciones se monta sobre la última pantalla de la variable;
+// mientras sube por debajo está oculta, y en las últimas 0.8 pantallas las dos caras giran alrededor del
+// centro de un cubo (la variable se va por la izquierda, Aplicaciones entra por la derecha).
+const appsSec = $('#aplicaciones'), varStage = $('#var');
+const mkShade = (host) => { if (!host) return null; const e = document.createElement('i'); e.className = 'cube-shade'; host.appendChild(e); return e; };
+const shV = mkShade(varStage), shA = mkShade(appsSec);
+let lastCube = -2;
+function cubeFx(vh) {
+  if (!appsSec || !varStage) return;
+  const A = vbox('apps').top, W = innerWidth, span = 0.8 * vh;
+  const t = clamp((span - A) / span), key = A >= span ? -1 : t;
+  if (key === lastCube) return;
+  lastCube = key; cubeT = key < 0 ? 0 : t;
+  if (key < 0 || t >= 1) {
+    setS(appsSec, 'visibility', A < span ? 'visible' : 'hidden'); setS(varStage, 'visibility', '');
+    setS(varStage, 'transform', ''); setS(appsSec, 'transform', '');
+    setS(shV, 'opacity', '0'); setS(shA, 'opacity', '0');
+    return;
+  }
+  const e = ease(t), Pn = Math.max(1400, W * 1.3), P = Pn.toFixed(0), hz = (W / 2).toFixed(1);
+  // una cara se ve de frente solo si (P + W/2)·cos(ángulo) > W/2; si no, se esconde (las tarjetas 3D de
+  // Aplicaciones no respetan backface-visibility y se verían en espejo)
+  const front = (deg) => (Pn + W / 2) * Math.cos(deg * Math.PI / 180) - W / 2 > 0;
+  setS(appsSec, 'visibility', front(90 * (1 - e)) ? 'visible' : 'hidden');
+  setS(varStage, 'visibility', front(90 * e) ? 'visible' : 'hidden');
+  setS(varStage, 'transform', `perspective(${P}px) translateZ(-${hz}px) rotateY(${(-90 * e).toFixed(2)}deg) translateZ(${hz}px)`);
+  setS(appsSec, 'transform', `translate3d(0, ${(-A).toFixed(1)}px, 0) perspective(${P}px) translateZ(-${hz}px) rotateY(${(90 * (1 - e)).toFixed(2)}deg) translateZ(${hz}px)`);
+  setS(shV, 'opacity', (e * 0.55).toFixed(3)); setS(shA, 'opacity', ((1 - e) * 0.55).toFixed(3));
+}
+if (HAS_GSAP) ST.addEventListener('refreshInit', () => { setS(varStage, 'transform', ''); setS(appsSec, 'transform', ''); lastCube = -2; });
+
 function heroOut(p) {
   if (!heroFrame || p === lastHP) return;
   lastHP = p;
@@ -1554,6 +1584,7 @@ function frame(now) {
   }
   dashFly(REDUCE ? (m > 0.5 ? 1 : 0) : m, vbox('intro'), tr, vh);
   barsFx(dive, T);
+  cubeFx(vh);
   const hp = clamp(scrollPos() / (vh * 0.95));
   heroOut(hp);
   if (hero && hp < 1) hero.render(T, REDUCE ? 0 : dt, hp);
