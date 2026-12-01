@@ -568,6 +568,9 @@ function creditScene() {
     { m: new THREE.MeshStandardMaterial({ color: 0x34363e, metalness: 1, roughness: 0.32 }), w: 0.2 },
   ];
   let meshes = [], parts = [], built = false, ready = true, t0 = null, half = [1, 1], solid = null, doneDrawn = false;
+  // con el nombre ya sólido, el puntero abre un hueco y ahí el nombre se desarma en piezas
+  let hs = 0, HR = 1.4, wasActive = false;
+  const HU = { uM: { value: new THREE.Vector2(99, 99) }, uR: { value: 1.4 }, uH: { value: 0 } };
   const O = new THREE.Object3D(), mouse = new THREE.Vector2(9, 9), hit = new THREE.Vector3(), ray = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   let seed = 11;
@@ -599,6 +602,13 @@ function creditScene() {
     lines.forEach((l, i) => x2.fillText(l.toUpperCase(), 10, i * LH));
     const tex = new THREE.CanvasTexture(c2); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     solid = new THREE.Mesh(new THREE.PlaneGeometry(W * K, H * K), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+    HR = FS * K * 1.35; HU.uR.value = HR;
+    solid.material.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, HU);
+      sh.vertexShader = 'varying vec2 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWP = position.xy;');
+      sh.fragmentShader = 'varying vec2 vWP;\nuniform vec2 uM;\nuniform float uR;\nuniform float uH;\n' + sh.fragmentShader.replace('#include <alphamap_fragment>',
+        '#include <alphamap_fragment>\n  diffuseColor.a *= 1.0 - uH * (1.0 - smoothstep(uR * 0.45, uR * 0.8, distance(vWP, uM)));');
+    };
     scene.add(solid);
     const s = STEP * K;
     const geo = new THREE.CylinderGeometry(s * 0.34, s * 0.34, s * 0.86, 10); geo.rotateZ(Math.PI / 2);
@@ -611,8 +621,8 @@ function creditScene() {
           mesh, i, tx: p[0], ty: p[1],
           fx: p[0] + Math.cos(a) * rr, fy: p[1] + Math.sin(a) * rr * 0.7, fz: -6 + rnd() * 22,
           rx: (rnd() - 0.5) * 30, ry: (rnd() - 0.5) * 30, rz: (rnd() - 0.5) * 30,
-          cx: (rnd() - 0.5) * 6, cy: (rnd() - 0.5) * 5, sd: rnd() * 0.45, dur: 0.9 + rnd() * 1.1,
-          delay: rnd() * 2.4, ph: rnd() * 6.28, ox: 0, oy: 0, oz: 0,
+          cx: (rnd() - 0.5) * 6, cy: (rnd() - 0.5) * 5, sd: rnd() * 0.45, dur: 0.5 + rnd() * 0.5,
+          delay: rnd() * 0.7, ph: rnd() * 6.28, ox: 0, oy: 0, oz: 0,
           jz: (rnd() - 0.5) * 0.25, jy: (rnd() - 0.5) * 0.3, dz: (rnd() - 0.5) * s * 0.8,
         });
       });
@@ -642,16 +652,42 @@ function creditScene() {
       if (r.top > vh || r.bottom < 0) { if (r.top > vh * 1.2) { t0 = null; doneDrawn = false; } return false; }
       if (t0 === null && r.top < vh * 0.55) t0 = t;
       const el = t0 === null ? -1 : t - t0;
-      const sol = REDUCE || NOLENIS ? 1 : el < 0 ? 0 : smooth(clamp((el - 4.0) / 0.9));
+      const sol = REDUCE || NOLENIS ? 1 : el < 0 ? 0 : smooth(clamp((el - 1.5) / 0.45));
       solid.material.opacity = sol;
-      // terminado: las piezas ya se hundieron; solo se vuelve a dibujar si la cámara se mueve con el puntero
-      const done = sol >= 1 && (REDUCE || NOLENIS || el > 5.6);
-      const tx0 = mouse.x < 5 ? mouse.x * 1.2 : 0, ty0 = mouse.x < 5 ? mouse.y * 0.8 : 0;
-      const still = Math.abs(tx0 - cam.position.x) < 1e-3 && Math.abs(ty0 - cam.position.y) < 1e-3;
-      if (done && doneDrawn && still) return;
-      meshes.forEach((mm) => (mm.visible = !done));
+      // terminado: las piezas ya se hundieron; solo se vuelve a dibujar si la cámara se mueve o el puntero desarma el nombre
+      const done = sol >= 1 && (REDUCE || NOLENIS || el > 2.4);
       let mx = 99, my = 99;
       if (mouse.x < 5) { ray.setFromCamera(mouse, cam); if (ray.ray.intersectPlane(plane, hit)) { mx = hit.x; my = hit.y; } }
+      const hoverOn = done && !REDUCE && Math.abs(mx) < half[0] + HR * 0.5 && Math.abs(my) < half[1] + HR * 0.5;
+      if (hoverOn) {
+        if (hs < 0.01) HU.uM.value.set(mx, my);
+        HU.uM.value.x += (mx - HU.uM.value.x) * 0.3; HU.uM.value.y += (my - HU.uM.value.y) * 0.3;
+      }
+      hs += ((hoverOn ? 1 : 0) - hs) * 0.12;
+      if (hs < 0.003) hs = 0;
+      const active = done && (hs > 0 || parts.some((p) => p.oz > 0.01));
+      HU.uH.value = done ? hs : 0;
+      const tx0 = mouse.x < 5 ? mouse.x * 1.2 : 0, ty0 = mouse.x < 5 ? mouse.y * 0.8 : 0;
+      const still = Math.abs(tx0 - cam.position.x) < 1e-3 && Math.abs(ty0 - cam.position.y) < 1e-3;
+      if (done && doneDrawn && still && !active && !wasActive) return;
+      wasActive = active;
+      meshes.forEach((mm) => (mm.visible = !done || active));
+      const hmx = HU.uM.value.x, hmy = HU.uM.value.y;
+      if (done && active) for (const p of parts) {
+        // cerca del puntero las piezas se sueltan del nombre: salen hacia afuera y hacia la cámara, girando
+        const dx = p.tx - hmx, dy = p.ty - hmy, dd = Math.hypot(dx, dy);
+        const show = hs * (1 - smooth(clamp((dd - HR * 0.45) / (HR * 0.35))));
+        const k = hs * smooth(clamp(1 - dd / (HR * 0.8)));
+        const nx = dd > 1e-4 ? dx / dd : 0, ny = dd > 1e-4 ? dy / dd : 0;
+        p.ox += ((nx * 0.9 + p.cx * 0.1) * k + 0.06 * Math.sin(t * 2 + p.ph) * k - p.ox) * 0.15;
+        p.oy += ((ny * 0.9 + p.cy * 0.1) * k + 0.06 * Math.cos(t * 1.7 + p.ph) * k - p.oy) * 0.15;
+        p.oz += (k * (1.2 + p.sd * 5) - p.oz) * 0.15;
+        O.position.set(p.tx + p.ox, p.ty + p.oy, p.dz + p.oz);
+        O.rotation.set(p.oz * 1.4 + p.rx * 0.04 * p.oz, p.jy + p.ry * 0.04 * p.oz, p.jz + p.rz * 0.03 * p.oz);
+        O.scale.setScalar(p.oz > 0.01 ? 1 : Math.max(0.0001, show));
+        O.updateMatrix();
+        p.mesh.setMatrixAt(p.i, O.matrix);
+      }
       if (!done) for (const p of parts) {
         const u = REDUCE || NOLENIS ? 1 : el < 0 ? 0 : ease(clamp((el - p.delay) / p.dur));
         // el puntero aparta los componentes y los acerca a la cámara
@@ -669,7 +705,7 @@ function creditScene() {
         O.updateMatrix();
         p.mesh.setMatrixAt(p.i, O.matrix);
       }
-      if (!done) meshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
+      if (!done || active) meshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
       doneDrawn = done;
       const tx = mouse.x < 5 ? mouse.x : 0, ty = mouse.x < 5 ? mouse.y : 0;
       cam.position.x += (tx * 1.2 - cam.position.x) * 0.05; cam.position.y += (ty * 0.8 - cam.position.y) * 0.05;
