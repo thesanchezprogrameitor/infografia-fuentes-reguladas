@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=202612011437">
+  <link rel="stylesheet" href="css/style.css?v=202612011452">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
   <link rel="modulepreload" href="vendor/three.module.min.js">
   <link rel="modulepreload" href="vendor/RoomEnvironment.js">
-  <link rel="modulepreload" href="js/app.js?v=202612011437">
+  <link rel="modulepreload" href="js/app.js?v=202612011452">
 </head>
 <body>
   <canvas id="gl" aria-hidden="true"></canvas>
@@ -37,6 +37,11 @@
     <section class="hero" id="inicio">
       <div class="frame" id="hero-frame">
         <canvas id="hero-gl" aria-hidden="true"></canvas>
+        <dl class="frame-spec" aria-hidden="true">
+          <div><dt>Entra</dt><dd>120 V CA</dd></div>
+          <div><dt>Sale</dt><dd>1.25 a 15 V CC</dd></div>
+        </dl>
+        <div class="cue" aria-hidden="true"><span>Desliza</span><i></i></div>
         <div class="frame-txt">
           <p class="kicker">Electrónica Análoga 243006, UNAD</p>
           <h1 id="title"><span class="ln">Fuentes de</span><span class="ln">alimentación</span><span class="ln">reguladas</span></h1>
@@ -44,7 +49,7 @@
       </div>
       <div class="hero-foot">
         <p class="credit">Trabajo realizado por el estudiante Leonardo Sánchez Montoya</p>
-        <p class="marks"><i>+</i><span>Fase 6, problema de diseño fuente de alimentación regulada y variable</span><i>+</i></p>
+        <p class="marks">Problema de diseño: fuente de alimentación regulada y variable</p>
       </div>
     </section>
 
@@ -255,9 +260,9 @@
     </div>
   </footer>
 
-  <script src="vendor/gsap.min.js?v=202612011437"></script>
-  <script src="vendor/ScrollTrigger.min.js?v=202612011437"></script>
-  <script src="vendor/lenis.min.js?v=202612011437"></script>
-  <script type="module" src="js/app.js?v=202612011437"></script>
+  <script src="vendor/gsap.min.js?v=202612011452"></script>
+  <script src="vendor/ScrollTrigger.min.js?v=202612011452"></script>
+  <script src="vendor/lenis.min.js?v=202612011452"></script>
+  <script type="module" src="js/app.js?v=202612011452"></script>
 </body>
 </html>

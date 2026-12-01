@@ -78,7 +78,7 @@ main, .end { position: relative; z-index: 1; }
 a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 
 /* ---------- Portada ---------- */
-.hero { position: relative; height: 100svh; min-height: 560px; padding: var(--nav) var(--gut) 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.hero { position: fixed; inset: 0 0 auto; z-index: 2; height: 100svh; min-height: 560px; padding: var(--nav) var(--gut) 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .frame { position: relative; border-radius: var(--r); overflow: hidden; transform-origin: 50% 0%; will-change: transform; background: var(--dark); isolation: isolate; }
 #hero-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .frame::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(12, 13, 18, .78)); pointer-events: none; }
@@ -90,10 +90,18 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .hero-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px 24px; flex-wrap: wrap; padding: clamp(12px, 2svh, 22px) 2px clamp(14px, 2.4svh, 26px); }
 .credit { font-size: var(--lead); font-weight: 400; color: var(--ink); }
 .marks { display: flex; align-items: center; gap: clamp(12px, 3vw, 48px); font-size: 13px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; }
-.marks i { font-style: normal; font-weight: 300; font-size: 22px; line-height: 1; }
+.frame-spec { position: absolute; z-index: 2; top: clamp(16px, 2.6vw, 36px); right: clamp(18px, 3vw, 48px); margin: 0; display: flex; gap: clamp(18px, 2.4vw, 40px); color: #fff; text-shadow: 0 1px 14px rgba(8, 9, 14, .95), 0 0 4px rgba(8, 9, 14, .8); }
+.frame-spec div { display: grid; gap: 4px; }
+.frame-spec dt { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: rgba(255, 255, 255, .55); }
+.frame-spec dd { margin: 0; font-weight: 600; font-size: clamp(.95rem, .7rem + .6vw, 1.35rem); letter-spacing: -.01em; font-variation-settings: "wdth" 112; font-variant-numeric: tabular-nums; }
+.frame-spec div + div dd { color: #8f9bff; }
+.cue { position: absolute; z-index: 2; right: clamp(18px, 3vw, 48px); bottom: clamp(18px, 3vw, 44px); display: flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: rgba(255, 255, 255, .72); }
+.cue i { position: relative; width: 2px; height: 46px; border-radius: 2px; background: rgba(255, 255, 255, .2); overflow: hidden; }
+.cue i::after { content: ""; position: absolute; left: 0; top: -40%; width: 100%; height: 40%; border-radius: 2px; background: #fff; animation: cue 1.8s cubic-bezier(.65, 0, .35, 1) infinite; }
+@keyframes cue { to { top: 100%; } }
 
 /* ---------- Declaración: el símbolo de alterna se vuelve continua ---------- */
-.statement { position: relative; height: 190svh; }
+.statement { position: relative; height: 290svh; }
 .st-stick { position: sticky; top: 0; height: 100svh; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: center; gap: var(--gut); padding: calc(var(--nav) + 10px) var(--gut) 4svh; }
 .statement .big { font-weight: 500; font-size: clamp(2rem, .9rem + 3.6vw, 5.4rem); line-height: .98; letter-spacing: -.035em; font-variation-settings: "wdth" 104; }
 .statement .big .w { opacity: .12; }
@@ -342,9 +350,11 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
   :root { --nav: 64px; }
   .pill a { padding: 8px 10px; font-size: 11px; letter-spacing: .02em; }
   .brand span { display: none; }
-  #title { font-size: min(11.5vw, 9svh); }
+  #title { font-size: min(10.2vw, 9svh); }
   .hero-foot { flex-direction: column; align-items: flex-start; }
   .marks { font-size: 11px; gap: 10px; }
+  .frame-spec dt { font-size: 10px; }
+  .cue { display: none; }
   .st-stick { grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: center; gap: 4svh; }
   .glyph { order: -1; max-height: 30svh; }
   .st-read { margin-top: 3svh; }

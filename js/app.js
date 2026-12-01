@@ -516,13 +516,14 @@ function heroScene(cSel = '#hero-gl', fSel = '#hero-frame', ring = false) {
     const ang = (i / SPOTS.length) * Math.PI * 2;
     items.push({ o, base: o.position.clone(), ringP: new THREE.Vector3(Math.cos(ang) * 7.2, Math.sin(ang * 3) * 0.6, Math.sin(ang) * 7.2), ph: rnd() * 6.28, rx: (rnd() - 0.5) * 0.4, ry: (rnd() - 0.5) * 0.4 });
   });
-  let mx = 0, my = 0, tx = 0, ty = 0;
+  let mx = 0, my = 0, tx = 0, ty = 0, baseZ = 17;
   addEventListener('pointermove', (e) => { tx = e.clientX / innerWidth - 0.5; ty = e.clientY / innerHeight - 0.5; }, { passive: true });
   function resize() {
     const r = frame.getBoundingClientRect();
     renderer.setSize(r.width, r.height, false);
     cam.aspect = r.width / Math.max(1, r.height);
-    cam.position.z = cam.aspect < 1 ? 26 : 17;
+    cam.position.z = baseZ = cam.aspect < 1 ? 26 : 17;
+    if (!ring) cluster.position.x = cam.aspect > 1.3 ? 2.4 : 0;
     cam.updateProjectionMatrix();
   }
   resize();
@@ -538,7 +539,7 @@ function heroScene(cSel = '#hero-gl', fSel = '#hero-frame', ring = false) {
         else it.o.position.y = it.base.y + Math.sin(t * 0.6 + it.ph) * 0.25;
       });
       if (ring) { cluster.rotation.y = mx * 0.5 + t * 0.12; cluster.rotation.x = 0.38 + my * 0.2; cluster.position.y = 2.2; cam.position.set(0, 0, cam.aspect < 1 ? 34 : 25); cam.lookAt(0, 0, 0); }
-      else { cam.position.y = -out * 2.5; cam.lookAt(0, -out * 2.5, 0); }
+      else { const k = ease(out); cluster.rotation.y += k * 1.4; cluster.rotation.z = -k * 0.35; cam.position.set(0, 0, baseZ - k * 7); cam.lookAt(0, 0, 0); }
       RQ.used = true; renderer.render(scene, cam);
     },
   };
@@ -776,7 +777,7 @@ function typeFx() {
     $('#inicio').addEventListener('pointerleave', () => { px = py = -1e4; if (!raf) raf = requestAnimationFrame(apply); });
   }
   // frases que se llenan palabra por palabra con el scroll
-  [['#statement', '#intro', 'top 65%', 'top -55%']].forEach(([sel, trig, start, end]) => {
+  [['#statement', '#intro', 'top -55%', 'top -175%']].forEach(([sel, trig, start, end]) => {
     const el = $(sel); if (!el) return;
     const ws = splitWords(el);
     if (!HAS_GSAP || REDUCE) { ws.forEach((w) => (w.style.opacity = 1)); return; }
@@ -815,8 +816,8 @@ function glyph(loops) {
   let side = 0;
   const gbuf = new Array(141);
   loops.push({ key: 'intro', fn: (t) => {
-    const r = vbox('intro');
-    const p = clamp(-r.top / Math.max(1, r.h - innerHeight));
+    const r = vbox('intro'), vh = innerHeight;
+    const p = clamp((-r.top - vh) / Math.max(1, r.h - 2 * vh));
     const q = ease(clamp((p - 0.28) / 0.55));
     const x0 = lerp(92, 70, q), x1 = lerp(308, 330, q), cy = lerp(200, 170, q), A = 72 * (1 - q);
     for (let i = 0; i <= 140; i++) {
@@ -996,8 +997,6 @@ function impScene() {
 // ============================================================ Transiciones entre zonas (cada una distinta)
 function zoneFx() {
   if (!HAS_GSAP || REDUCE) return;
-  // portada: el marco se recoge al salir
-  G.to('#hero-frame', { scale: 0.9, borderRadius: 56, ease: 'none', scrollTrigger: { trigger: '#inicio', start: 'top top', end: 'bottom top', scrub: true } });
   // importancia: telón oscuro que sube con esquinas redondeadas
   G.fromTo('#importancia', { clipPath: 'inset(140px 4% 0px 4% round 56px)' }, { clipPath: 'inset(0% 0% 0% 0% round 0px)', ease: 'none', scrollTrigger: { trigger: '#importancia', start: 'top bottom', end: 'top 15%', scrub: true } });
   G.to('#scene', { scale: 0.94, opacity: 0.35, ease: 'none', scrollTrigger: { trigger: '#importancia', start: 'top bottom', end: 'top top', scrub: true } });
@@ -1175,6 +1174,43 @@ if (gl) {
 }
 
 const theory = $('#teoria'), scene = $('#scene'), heroEl = $('#inicio'), intro = $('#intro'), glEl = $('#gl');
+
+// ============================================================ Portada → declaración
+// La portada queda fija encima de la declaración. Con el scroll, el marco oscuro se cierra en un círculo
+// que cae justo sobre el anillo del símbolo de alterna, la cámara se mete entre los componentes, el título
+// se va de lado y, al final, el disco oscuro se apaga y deja ver el anillo con la onda.
+const heroFrame = $('#hero-frame'), heroFoot = $('.hero-foot'), heroLines = $$('#title .ln'), heroBits = $$('.frame-spec, .cue');
+const stCopy = $('.st-copy'), glyphEl = $('#glyph');
+const HT = { cx: 0, cy: 0, r: 100, R: 3000 };
+let lastHP = -1, introTL = null;
+function heroMeasure() {
+  if (!heroFrame || !glyphEl) return;
+  const fr = heroFrame.getBoundingClientRect(), st = $('.st-stick').getBoundingClientRect(), g = glyphEl.getBoundingClientRect();
+  const k = Math.min(g.width / 400, g.height / 420), ox = (g.width - 400 * k) / 2, oy = (g.height - 420 * k) / 2;
+  // centro del anillo con la franja de la declaración arriba (es sticky en top 0 durante la transición)
+  HT.cx = g.left - st.left + ox + 200 * k - fr.left;
+  HT.cy = g.top - st.top + oy + 200 * k - fr.top;
+  HT.r = 170 * k;
+  HT.R = Math.hypot(Math.max(HT.cx, fr.width - HT.cx), Math.max(HT.cy, fr.height - HT.cy)) + 4;
+  lastHP = -1;
+}
+measurers.push(heroMeasure);
+function heroOut(p) {
+  if (!heroFrame || p === lastHP) return;
+  lastHP = p;
+  const a = ease(clamp(p / 0.8));
+  if (p > 0 && introTL && introTL.progress() < 1) introTL.progress(1);
+  setS(heroFrame, 'clipPath', p <= 0 ? '' : `circle(${lerp(HT.R, HT.r, a).toFixed(1)}px at ${HT.cx.toFixed(1)}px ${HT.cy.toFixed(1)}px)`);
+  setS(heroFrame, 'opacity', (1 - smooth(clamp((p - 0.8) / 0.17))).toFixed(3));
+  setS(heroEl, 'visibility', p >= 1 ? 'hidden' : 'visible');
+  const f = smooth(clamp(p / 0.22));
+  setS(heroFoot, 'opacity', (1 - f).toFixed(3));
+  setS(heroFoot, 'transform', `translateY(${(f * 30).toFixed(1)}px)`);
+  heroBits.forEach((b) => setS(b, 'opacity', (1 - f).toFixed(3)));
+  heroLines.forEach((l, i) => setS(l, 'transform', p <= 0 ? '' : `translate3d(${(-a * (14 + i * 12)).toFixed(2)}vw,0,0) skewX(${(-a * 14).toFixed(2)}deg)`));
+  setS(stCopy, 'opacity', smooth(clamp((p - 0.3) / 0.5)).toFixed(3));
+  setS(glyphEl, 'opacity', smooth(clamp((p - 0.74) / 0.22)).toFixed(3));
+}
 const sts = $$('#stages .st'), chips = $$('#chain li'), bars = $('#bars'), hint = $('#hint');
 const NSTEP = 6;
 
@@ -1335,11 +1371,10 @@ function frame(now) {
       placeCallouts(S, m, imp, T, tr);
     }
   }
-  if (hero) {
-    const hr = vbox('hero');
-    if (hr.bottom > 0) hero.render(T, REDUCE ? 0 : dt, clamp(-hr.top / vh));
-  }
-  let any3d = showMain || (hero && vbox('hero').bottom > 0);
+  const hp = clamp(scrollPos() / (vh * 0.95));
+  heroOut(hp);
+  if (hero && hp < 1) hero.render(T, REDUCE ? 0 : dt, hp);
+  let any3d = showMain || (hero && hp < 1);
   if (impS && impS.visible()) { impS.render(T, dt, impS.progress()); any3d = true; }
   if (endS && endS.render(T)) any3d = true;
   qualityTick(rdt, any3d);
@@ -1415,10 +1450,10 @@ function chrome() {
 // ============================================================ Entrada de la portada
 function introFx(tch) {
   if (!HAS_GSAP || REDUCE) return;
-  G.timeline({ defaults: { ease: 'expo.out' } })
-    .from('.frame', { clipPath: 'inset(8% 6% 8% 6% round 40px)', duration: 1.6 })
+  introTL = G.timeline({ defaults: { ease: 'expo.out' } });
+  introTL.from('.frame', { clipPath: 'inset(8% 6% 8% 6% round 40px)', duration: 1.6 })
     .from(tch, { yPercent: 110, rotateX: -90, opacity: 0, transformPerspective: 800, duration: 1.3, stagger: 0.028, onStart: () => G.set(tch, { willChange: 'transform' }), onComplete: () => G.set(tch, { willChange: 'auto' }) }, 0.3)
-    .from('.kicker, .hero-foot > *, .nav > *', { opacity: 0, y: 12, duration: 1, stagger: 0.06 }, 0.7);
+    .from('.kicker, .frame-spec, .cue, .hero-foot > *, .nav > *', { opacity: 0, y: 12, duration: 1, stagger: 0.06 }, 0.7);
 }
 
 const tch = typeFx();

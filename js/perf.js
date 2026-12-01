@@ -18,6 +18,7 @@ const p95 = (a) => { if (!a.length) return 0; const s = Float64Array.from(a).sor
 function secAt() {
   const mid = innerHeight / 2;
   for (const [name, sel] of SECS) {
+    if (sel === '#inicio') { if (scrollY < innerHeight * 0.95) return name; continue; }   // la portada es fija
     const e = document.querySelector(sel); if (!e) continue;
     const r = e.getBoundingClientRect();
     if (r.top <= mid && r.bottom > mid) return name;
