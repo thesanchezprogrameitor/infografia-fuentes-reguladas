@@ -868,17 +868,18 @@ function impScene() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0c0d12);
-  scene.fog = new THREE.Fog(0x0c0d12, 26, 52);
+  scene.background = new THREE.Color(0xf0f1fa);
+  scene.fog = new THREE.Fog(0xf0f1fa, 26, 52);
   scene.environment = envMap(renderer);
   const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 120);
   const key = new THREE.DirectionalLight(0xffffff, 1.6);
   key.position.set(-6, 14, 8); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 6;
   Object.assign(key.shadow.camera, { left: -16, right: 16, top: 12, bottom: -12, near: 1, far: 40 });
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0x5a6cff, 1.8); rim.position.set(8, 4, -10); scene.add(rim);
+  const rim = new THREE.DirectionalLight(0xffffff, 0.7); rim.position.set(8, 4, -10); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xd9dcf0, 0.6));
   const glow = new THREE.PointLight(0x4d63ff, 0, 14, 1.6); scene.add(glow);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ color: 0x111219, roughness: 0.9 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.ShadowMaterial({ opacity: 0.16 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 
   // columnas
@@ -897,14 +898,14 @@ function impScene() {
   const maxD = Math.max(...cells.map((c) => c.d));
   // matriz base de cada columna: identidad con su posición; por frame solo cambia la escala Y (índice 5)
   cells.forEach((c, i) => { const o = i * 16; MA.fill(0, o, o + 16); MA[o] = 1; MA[o + 5] = 1; MA[o + 10] = 1; MA[o + 12] = c.x; MA[o + 14] = c.z; MA[o + 15] = 1; });
-  const WHITE = new THREE.Color(0xffffff), HOT = new THREE.Color(0xff5a1f), COOL = new THREE.Color(0x4d63ff), C = new THREE.Color();
+  const WHITE = new THREE.Color(0xffffff), HOT = new THREE.Color(0xff5a1f), COOL = new THREE.Color(0x1a2ffb), C = new THREE.Color();
   const hv = (v) => 0.5 + (v - 9) * 0.19; // altura de la columna según el voltaje
 
   // el regulador
   const M = materials();
   const rg = makeRegulator(M);
   const reg = new THREE.Group(); reg.add(rg.g); rg.g.position.set(0, 1.2, 0.5); scene.add(reg);
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0x4d63ff, transparent: true, opacity: 0, depthWrite: false });
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x1a2ffb, transparent: true, opacity: 0, depthWrite: false });
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; scene.add(ring);
 
   function resize() {
@@ -927,7 +928,7 @@ function impScene() {
   let acc = 0, hitT = -1, lastPh3 = -1, ready = !renderer.compileAsync;
   if (!ready) renderer.compileAsync(scene, cam).then(() => (ready = true), () => (ready = true));
   return {
-    progress() { const r = vbox('imp'); return clamp((-r.top - innerHeight) / Math.max(1, r.h - 2 * innerHeight)); },
+    progress() { const r = vbox('imp'); return clamp((-r.top - innerHeight) / Math.max(1, r.h - 2.7 * innerHeight)); },
     visible() { const r = vbox('imp'); return r.bottom > 0 && r.top < innerHeight; },
     render(t, dt, p) {
       if (!ready) return;
@@ -1006,10 +1007,6 @@ function zoneFx() {
   // importancia: telón oscuro que sube con esquinas redondeadas
   // tarjetas: entran girando desde abajo
   // duelo: cada lado llega desde su borde, la O cae en medio
-  const dt0 = { trigger: '#duel-pin', start: 'top 85%', end: 'top top', scrub: true };
-  G.from('#side-bat', { xPercent: -60, rotateY: 25, opacity: 0, ease: 'none', scrollTrigger: dt0 });
-  G.from('#side-net', { xPercent: 60, rotateY: -25, opacity: 0, ease: 'none', scrollTrigger: dt0 });
-  G.from('.vs', { scale: 3, opacity: 0, ease: 'none', scrollTrigger: dt0 });
   // variable: la sección entra inclinada como una página que se asienta
   G.from('#var', { rotateX: 12, scale: 0.86, borderRadius: 56, transformPerspective: 1600, transformOrigin: '50% 0%', ease: 'none', scrollTrigger: { trigger: '#var-pin', start: 'top bottom', end: 'top top', scrub: true } });
   // aplicaciones: se abre como un círculo que crece
@@ -1046,47 +1043,51 @@ function parts2d(loops) {
 }
 
 // ============================================================ Batería o red, y la fuente variable
+let duelK = 0;   // 1 cuando el duelo ya tapa Importancia
 function duelVar(loops) {
   const pinD = $('#duel-pin');
   if (pinD) {
-    const lvl = $('#bat-lvl'), pct = $('#bat-pct'), nEl = $('#bat-n'), cell = $('.cell'), pile = $$('.pile span');
-    const trB = $('#tr-bat'), trN = $('#tr-net'), trG = [$('#tr-net-g1'), $('#tr-net-g2')], dB = $('#dot-bat'), dN = $('#dot-net'), tEl = $('#duel-t');
-    // color del nivel: misma matriz que filter: saturate(s) aplicada al naranja y a su sombra
-    const satRGB = (s) => {
-      const R = 255, Gc = 90, B = 31, q = (v) => Math.round(clamp(v, 0, 255));
-      return [q((0.213 + 0.787 * s) * R + (0.715 - 0.715 * s) * Gc + (0.072 - 0.072 * s) * B),
-        q((0.213 - 0.213 * s) * R + (0.715 + 0.285 * s) * Gc + (0.072 - 0.072 * s) * B),
-        q((0.213 - 0.213 * s) * R + (0.715 - 0.715 * s) * Gc + (0.072 + 0.928 * s) * B)].join(',');
-    };
-    const CYC = 4.2, Yv = (u) => 18 + (1 - u) * 110;
-    const batV = (x) => { const u = frac(x * CYC); return 0.95 - 0.18 * u - 0.6 * Math.pow(u, 7); }; // curva de descarga, sin escala
-    let lastN = -1, lastP = -1;
-    const dbuf = [];
+    // Entrada: la pantalla se parte en dos. Franjas naranjas entran desde la izquierda y azules desde la
+    // derecha, primero las del centro, como una cremallera que se cierra sobre Importancia; al cerrarse,
+    // esas franjas son los dos lados del duelo. Después, el lado de la batería se vacía con el scroll
+    // (y se cambia por una nueva) mientras el de la red se queda siempre igual.
+    const duel = $('#duel'), fill = $('#bat-fill'), pct = $('#bat-pct'), nEl = $('#bat-n'), pile = $$('#duel .pile span'), dzL = $('#dz-l');
+    const sl = [$$('#dz-l .dz-sl i'), $$('#dz-r .dz-sl i')], arc = $('#duel-arc'), ringG = $('#duel-ring'), txt = $$('.dz-txt'), badge = $('.dz-badge');
+    const CYC = 4.2, NS = sl[0].length, ARC = 552.9;
+    let lastN = -1, lastK = -1, lastP = -1;
     loops.push({ key: 'duel', fn: () => {
-      const r = vbox('duel'), p = clamp(-r.top / Math.max(1, r.h - innerHeight));
+      const r = vbox('duel'), vh = innerHeight;
+      const k = clamp(-r.top / (0.6 * vh)), p = clamp((-r.top - 0.6 * vh) / Math.max(1, r.h - 1.6 * vh));
+      duelK = k;
+      if (k !== lastK) {
+        lastK = k;
+        setS(duel, 'visibility', k > 0 ? 'visible' : 'hidden');
+        const closed = k >= 1;
+        if (duel._c !== closed) { duel._c = closed; duel.classList.toggle('closed', closed); }
+        if (!closed) sl.forEach((arr, side) => arr.forEach((el, i) => {
+          const d = Math.abs(i - (NS - 1) / 2) / ((NS - 1) / 2) * 0.3 + (side ? 0.05 : 0);
+          const e = ease(clamp((k - d) / 0.62));
+          setS(el, 'transform', `translate3d(${((side ? 1 : -1) * (1 - e) * 101).toFixed(2)}%, 0, 0) skewX(${((side ? -1 : 1) * Math.sin(Math.PI * e) * 14).toFixed(2)}deg)`);
+        }));
+        const tx = smooth(clamp((k - 0.72) / 0.28));
+        txt.forEach((el, j) => { setS(el, 'opacity', tx.toFixed(3)); setS(el, 'transform', `translate3d(0, ${((1 - tx) * (j ? -40 : 40)).toFixed(1)}px, 0)`); });
+        const bz = ease(clamp((k - 0.8) / 0.2));
+        setS(badge, 'opacity', bz.toFixed(3));
+        setS(badge, 'transform', `translate(-50%, -50%) scale(${lerp(0.3, 1, bz).toFixed(3)}) rotate(${((1 - bz) * -120).toFixed(1)}deg)`);
+      }
       if (p === lastP) return;
       lastP = p;
       const x = p * 0.999, n = Math.floor(x * CYC), lv = 1 - frac(x * CYC);
-      setS(lvl, 'transform', `scaleX(${lv.toFixed(3)})`);
-      const rgb = satRGB(+(0.4 + lv).toFixed(2));
-      setS(lvl, 'backgroundColor', `rgb(${rgb})`);
-      setS(lvl, 'boxShadow', `0 0 40px rgba(${rgb},.45)`);
-      const pc = Math.round(lv * 100) + ' %';
+      setS(fill, 'transform', `translate3d(0, ${((1 - lv) * 100).toFixed(2)}%, 0)`);
+      const pc = String(Math.round(lv * 100));
       if (pct._t !== pc) { pct._t = pc; pct.textContent = pc; }
       if (n !== lastN) {
-        if (lastN >= 0 && n > lastN) { cell.classList.remove('swap'); void cell.offsetWidth; cell.classList.add('swap'); }
+        if (lastN >= 0 && n > lastN) { dzL.classList.remove('swap'); void dzL.offsetWidth; dzL.classList.add('swap'); }
         lastN = n; nEl.textContent = n;
         pile.forEach((el, i) => el.classList.toggle('on', i < n));
       }
-      tEl.style.transform = `scaleX(${p.toFixed(3)})`;
-      const steps = Math.max(2, Math.round(p * 240));
-      for (let i = 0; i <= steps; i++) { const u = (i / 240); dbuf[i] = (i ? 'L' : 'M') + (u * 1200).toFixed(1) + ' ' + Yv(batV(Math.min(u, 0.999))).toFixed(1); }
-      dbuf.length = steps + 1;
-      trB.setAttribute('d', dbuf.join(''));
-      const dn = `M0 ${Yv(0.97)}H${(p * 1200).toFixed(1)}`;
-      setA(trN, 'd', dn); setA(trG[0], 'd', dn); setA(trG[1], 'd', dn);
-      dB.setAttribute('cx', (p * 1200).toFixed(1)); dB.setAttribute('cy', Yv(batV(x)).toFixed(1));
-      dN.setAttribute('cx', (p * 1200).toFixed(1)); dN.setAttribute('cy', Yv(0.97));
+      setS(arc, 'strokeDashoffset', (ARC * (1 - p)).toFixed(1));
+      setS(ringG, 'transform', `rotate(${(p * 300).toFixed(1)}deg)`);
     } });
   }
 
@@ -1299,7 +1300,7 @@ function barsFx(dv, t) {
   setS(coLayer, 'opacity', (1 - smooth(clamp(dv / 0.25))).toFixed(3));
   if (!on) return;
   const calm = smooth(clamp((dv - 0.38) / 0.16));          // 0 = sin regular, 1 = regulado
-  const capC = `rgb(${Math.round(lerp(255, 125, calm))}, ${Math.round(lerp(90, 141, calm))}, ${Math.round(lerp(31, 255, calm))})`;
+  const capC = `rgb(255, ${Math.round(lerp(90, 255, calm))}, ${Math.round(lerp(31, 255, calm))})`;
   BARS.forEach((b) => {
     const rise = ease(clamp((dv - b.d) / 0.36));
     const jit = (0.1 * Math.sin(t * b.f + b.ph) + 0.05 * Math.sin(t * b.f * 2.3 + b.ph * 1.7)) * (1 - calm);
@@ -1494,7 +1495,7 @@ function frame(now) {
   heroOut(hp);
   if (hero && hp < 1) hero.render(T, REDUCE ? 0 : dt, hp);
   let any3d = showMain || (hero && hp < 1);
-  if (impS && impS.visible() && dive >= BAR_SWAP) { impS.render(T, dt, impS.progress()); any3d = true; }
+  if (impS && impS.visible() && dive >= BAR_SWAP && duelK < 1) { impS.render(T, dt, impS.progress()); any3d = true; }
   if (endS && endS.render(T)) any3d = true;
   qualityTick(rdt, any3d);
   for (const l of loops) if (!l.key || inView(l.key)) l.fn(T, dt);
